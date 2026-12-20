@@ -5,7 +5,7 @@ from pathlib import Path
 from three_d_generator.ai import default_ai, read_prompt
 from three_d_generator.product import PartKind, PartStatus, load_product, save_product
 
-MAX_PARTS = 12
+MAX_PARTS = 14
 SLUG = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 FIELD_TYPES = {"id": str, "name": str, "description": str, "kind": str, "count": int, "bbox": list, "targetSizeMm": int | float}
 

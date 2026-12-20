@@ -15,6 +15,7 @@ dependencies = [
     "mcp-compressor>=0.40.4",
     "networkx>=3.7",
     "pillow>=13.0.0",
+    "playwright>=1.66.1",
     "pyvista>=0.49.3",
     "rtree>=1.4.1",
     "scipy>=1.18.1",

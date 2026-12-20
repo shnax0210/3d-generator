@@ -1,0 +1,6 @@
+Using the attached image, create the EMPTY landscape base of this toy playset: {description}.
+Remove these loose pieces completely, every copy of them, and fill the ground where they stood with the surrounding terrain: {loose_parts}.
+Keep the terrain and everything that is part of the landscape. Do not add new objects.
+Keep the same viewing angle and layout as the image. The whole base is visible and centered.
+Plain pure white background, soft even studio light, no shadows, no text.
+Chunky toy style for single-color 3D printing: a flat bottom, smooth thick shapes, no thin or fragile parts, no deep caves or overhangs.

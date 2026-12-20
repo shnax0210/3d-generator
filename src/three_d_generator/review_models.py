@@ -23,6 +23,9 @@ def review_models(product_dir: Path, part_ids: list[str] | None, redo: bool) -> 
         if "renders" not in part:
             print(f"{part['id']}: no renders, skipped")
             continue
+        if not part["check"]["passed"]:
+            print(f"{part['id']}: failed the mesh check, skipped")
+            continue
         if "review" in part and not redo:
             continue
 

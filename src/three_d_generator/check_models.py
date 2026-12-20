@@ -19,6 +19,7 @@ def __check_part(product_dir: Path, part: dict) -> None:
     part["renders"] = [path.relative_to(folder).as_posix() for path in render_views(stl_path, folder / RENDERS_DIR)]
     if not check["passed"]:
         reject(part, "; ".join(check["failures"]))
+        part.pop("review", None)
     elif part["status"] == PartStatus.REJECTED:
         accept(part, PartStatus.UNSET)
     print(

@@ -16,6 +16,14 @@ uv run scripts/tripo_tools.py
 
 The script opens the browser for the Tripo OAuth sign-in, stores the tokens for the next runs, and saves the live Tripo tool schemas to `docs/tripo-tools.json`. It is read-only and costs no credits. If the sign-in fails with `No CSRF value available in the session cookie`, close all other Tripo sign-in tabs and run the script again: Tripo keeps only one sign-in cookie per browser.
 
+6. Start Chrome with remote debugging and log in to [Tripo Studio](https://studio.tripo3d.ai) in it. Step 4 generates the reference images with the Tripo Studio image generator (Nano Banana 2) through this browser:
+
+```bash
+/Applications/Google\ Chrome.app/Contents/MacOS/Google\ Chrome \
+  --remote-debugging-port=9222 \
+  --user-data-dir="$HOME/.chrome-debug"
+```
+
 The Tripo steps spend the credits of your Tripo Studio account. An HD model costs about 45 credits, and the image steps (split, upscale, views) add more. The Tripo MCP does not show the cost, so check the balance in Tripo Studio.
 
 # Run the pipeline
@@ -121,7 +129,7 @@ uv run scripts/create_product.py --scene data/examples/input1.jpg --name frosty-
 
 ## 2. Plan parts
 
-Claude looks at the scene image and lists the parts with the prompt `prompts/plan_parts.md`: one base plus 6 to 11 loose pieces, identical pieces as one part with `count`. The result is validated, and an invalid answer stops the step.
+Claude looks at the scene image and lists the parts with the prompt `prompts/plan_parts.md`: one base with the terrain only, plus 6 to 13 loose pieces (figures, houses, trees and other freestanding objects), identical pieces as one part with `count`. The result is validated, and an invalid answer stops the step.
 
 ```
 uv run scripts/plan_parts.py -i data/products/frosty-falls
@@ -144,15 +152,20 @@ uv run scripts/crop_parts.py -i data/products/frosty-falls
 
 ## 4. Make references
 
-Tripo isolates the part on a clean background (`tripo_split_image`) and upscales it (`tripo_upscale_image`).
+An image model redraws the crop of every part as one clean front view: only this object, centered, on a plain white background, in a chunky printable toy style on a small flat base. The prompt is `prompts/reference_image.md`. For the base, the prompt `prompts/base_image.md` removes all loose parts from the landscape, so the base is empty terrain. The image task id is stored in `product.json` before the step waits, so an interrupted run continues with the same task.
+
+The env var `REFERENCE_BACKEND` selects the backend:
+
+- `studio` (default): Tripo Studio image generation (Nano Banana 2) through the logged-in Chrome on port 9222. It uses the private web API of Tripo Studio, which can change without notice.
+- `split`: Tripo MCP `tripo_split_image` and `tripo_upscale_image` on the crop. It needs no browser, but it keeps neighbors in the image and cannot empty the base.
 
 ```
 uv run scripts/make_references.py -i data/products/frosty-falls
 ```
 
-- Input: `crop.png`.
+- Input: `crop.png`, and for the base the names of all loose parts.
 - Output: `reference.png`.
-- Optional review `references`: replace a `reference.png` with a better image, or decline the part.
+- Optional review `references`: replace a `reference.png` with a better image, or decline the part. The step never overwrites an existing `reference.png` without `-rd`, also when `product.json` does not list it yet.
 
 ## 5. Generate views
 
@@ -230,8 +243,8 @@ uv run scripts/summary.py -i data/products/frosty-falls
 
 # Known limitations
 
-- Tripo has no image editing tool, so the reference of the base is the whole scene. The base model therefore has all figures fused onto it, like a diorama. Replace `parts/base/reference.png` during the `references` review with an image of the empty landscape to get a plain base.
-- Objects that overlap in the scene can end up in one model (for example two huskies). The AI review rejects such models; redo the part with a better `bbox` or a replaced reference.
+- Step 4 depends on the private web API of Tripo Studio and a logged-in Chrome. If it breaks, use `REFERENCE_BACKEND=split`, or put your own `reference.png` files in place during the `references` review.
+- The image model can simplify objects (for example, a boat loses its cabin). Check the references in the `references` review.
 - A Tripo task that fails stops the run with an error. Run the command again to continue, or redo the part with `-rd`.
 
 # Tests
