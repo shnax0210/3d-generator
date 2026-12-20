@@ -3,8 +3,9 @@ import tempfile
 from pathlib import Path
 from zipfile import ZipFile
 
-from three_d_generator.package_product import ZIP_LIMIT_BYTES, package_product
-from three_d_generator.product import PartStatus, load_product, part_dir, save_product
+from three_d_generator.pipeline.zips import package_zips
+from three_d_generator.product.model import ZIP_LIMIT_BYTES, PartStatus
+from three_d_generator.product.store import load_product, part_dir, save_product
 
 statuses = [PartStatus.UNSET] * 4 + [PartStatus.APPROVED, PartStatus.REJECTED, PartStatus.DECLINED]
 
@@ -18,7 +19,7 @@ with tempfile.TemporaryDirectory() as temp:
     for part in parts:
         (part_dir(product_dir, part["id"]) / "model.stl").write_bytes(os.urandom(7_000_000))
 
-    package_product(product_dir, None, False)
+    package_zips(product_dir, None, False)
 
     package = load_product(product_dir)["package"]
     names = {name for file in package["files"] for name in ZipFile(product_dir / file).namelist()}

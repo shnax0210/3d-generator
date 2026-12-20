@@ -4,8 +4,9 @@ from pathlib import Path
 import numpy as np
 import trimesh
 
-from three_d_generator.mesh_check import check_mesh
-from three_d_generator.mesh_prep import cut_flat_bottom, decimate, load_z_up, prepare, repair
+from three_d_generator.mesh.check import check_mesh
+from three_d_generator.mesh.prep import cut_flat_bottom, decimate, load_z_up, prepare, repair
+from three_d_generator.product.model import FACE_BUDGETS, PartKind
 
 
 def test_repair_fills_hole() -> None:
@@ -55,7 +56,7 @@ def test_prepare_places_scaled_model_on_floor() -> None:
     with tempfile.TemporaryDirectory() as folder:
         path = Path(folder) / "raw.glb"
         trimesh.creation.icosphere(subdivisions=7).export(path)
-        mesh = prepare(path, "figure", 50)
+        mesh = prepare(path, FACE_BUDGETS[PartKind.FIGURE], 50)
     assert mesh.is_watertight
     assert len(mesh.faces) <= 200_000
     assert np.isclose(mesh.extents.max(), 50)

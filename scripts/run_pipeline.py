@@ -1,9 +1,9 @@
 import argparse
 from pathlib import Path
 
-from three_d_generator.create_product import create_product
-from three_d_generator.pipeline import REVIEWS, STEP_NAMES, run_pipeline
-from three_d_generator.product import PRODUCTS_ROOT
+from three_d_generator.paths import PRODUCTS_ROOT
+from three_d_generator.pipeline.runner import REVIEWS, STEP_NAMES, run_pipeline
+from three_d_generator.pipeline.steps.create_product import create_product
 
 parser = argparse.ArgumentParser(description="Turn one scene image into print-ready STL files of a playset.")
 parser.add_argument("--name", required=True, help=f"Product name (slug), the product folder is {PRODUCTS_ROOT}/<name>.")

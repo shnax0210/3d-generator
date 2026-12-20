@@ -7,10 +7,10 @@ from zipfile import ZipFile
 import numpy as np
 import trimesh
 
-from three_d_generator.bambu_project import BED_MM, plate_origin
-from three_d_generator.package_3mf import package_3mf
-from three_d_generator.package_product import ZIP_LIMIT_BYTES, package_product
-from three_d_generator.product import PartStatus, load_product, part_dir, save_product
+from three_d_generator.packaging.bambu_project import BED_MM, plate_origin
+from three_d_generator.pipeline.steps.package_product import package_product
+from three_d_generator.product.model import ZIP_LIMIT_BYTES, PartStatus
+from three_d_generator.product.store import load_product, part_dir, save_product
 
 CORE = "{http://schemas.microsoft.com/3dmanufacturing/core/2015/02}"
 PRODUCTION = "{http://schemas.microsoft.com/3dmanufacturing/production/2015/06}"
@@ -39,7 +39,6 @@ with tempfile.TemporaryDirectory() as temp:
         box.export(part_dir(product_dir, part_id) / "model.stl")
 
     package_product(product_dir, None, False)
-    package_3mf(product_dir, None, False)
 
     project = load_product(product_dir)["project3mf"]
     path = product_dir / project["file"]
