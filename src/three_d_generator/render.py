@@ -1,12 +1,17 @@
+import io
 import math
 from pathlib import Path
 
 import pyvista as pv
+import trimesh
 from PIL import Image, ImageDraw, ImageFont
 
 pv.OFF_SCREEN = True
 
 WINDOW_PX = 800
+PLATE_PX = 512
+BED_COLOR = "#3A3A3A"
+PLATE_VIEW = (0, -1, 1.2)
 TILE_PX = 400
 LABEL_PX = 40
 MESH_COLOR = "lightgray"
@@ -33,6 +38,21 @@ def render_views(stl_path: Path, out_dir: Path) -> list[Path]:
         paths.append(path)
     plotter.close()
     return paths
+
+
+def render_plate(meshes: list[tuple[trimesh.Trimesh, float, float, str]], bed_mm: float) -> bytes:
+    plotter = pv.Plotter(off_screen=True, window_size=(PLATE_PX, PLATE_PX))
+    plotter.set_background(BACKGROUND)
+    plotter.add_mesh(pv.Plane(center=(bed_mm / 2, bed_mm / 2, 0), i_size=bed_mm, j_size=bed_mm), color=BED_COLOR)
+    for mesh, x, y, color in meshes:
+        plotter.add_mesh(pv.wrap(mesh).translate((x, y, 0), inplace=False), color=color)
+    plotter.view_vector(PLATE_VIEW, viewup=(0, 0, 1))
+    plotter.reset_camera()
+    image = plotter.screenshot(return_img=True)
+    plotter.close()
+    buffer = io.BytesIO()
+    Image.fromarray(image).save(buffer, "PNG")
+    return buffer.getvalue()
 
 
 def __tile(label: str, image_path: Path, font: ImageFont.FreeTypeFont) -> Image.Image:

@@ -3,6 +3,7 @@ import re
 from pathlib import Path
 
 from three_d_generator.ai import default_ai, read_prompt
+from three_d_generator.colors import pick_colors
 from three_d_generator.product import PartKind, PartStatus, load_product, save_product
 
 MAX_PARTS = 14
@@ -56,6 +57,7 @@ def plan_parts(product_dir: Path, part_ids: list[str] | None, redo: bool) -> Non
         raise ValueError("Invalid parts plan:\n" + "\n".join(errors) + "\n" + json.dumps(answer, indent=4))
 
     product["parts"] = [{**part, "status": PartStatus.UNSET} for part in answer["parts"]]
+    pick_colors(product_dir, product, product["parts"])
     save_product(product_dir, product)
     for part in product["parts"]:
-        print(f"{part['id']}: {part['kind']} x{part['count']}, {part['targetSizeMm']} mm")
+        print(f"{part['id']}: {part['kind']} x{part['count']}, {part['targetSizeMm']} mm, {part['color']}")

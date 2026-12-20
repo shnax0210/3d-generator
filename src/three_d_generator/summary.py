@@ -8,6 +8,10 @@ def __part_line(part: dict) -> str:
     return f"{part['id']} x{count}" if count > 1 else part["id"]
 
 
+def __project_line(product_dir: Path, project: dict) -> str:
+    return f"{project['file']}: {(product_dir / project['file']).stat().st_size / 1e6:.1f} MB, {len(project['plates'])} plates"
+
+
 def summary(product_dir: Path) -> str:
     product = load_product(product_dir)
     package = product.get("package", {"files": [], "parts": []})
@@ -23,6 +27,7 @@ def summary(product_dir: Path) -> str:
             f"{part['id']} ({part['status']})" for part in parts if part["id"] not in packaged and part["status"] not in excluded
         ],
         "Zip files": [f"{file}: {(product_dir / file).stat().st_size / 1e6:.1f} MB" for file in package["files"]],
+        "Bambu Studio project": [__project_line(product_dir, product["project3mf"])] if "project3mf" in product else [],
     }
 
     lines = [f"Product {product['name']}: {product_dir}"]

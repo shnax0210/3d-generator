@@ -6,6 +6,7 @@ from three_d_generator.crop_parts import crop_parts
 from three_d_generator.generate_models import generate_models
 from three_d_generator.generate_views import generate_views
 from three_d_generator.make_references import make_references
+from three_d_generator.package_3mf import package_3mf
 from three_d_generator.package_product import package_product
 from three_d_generator.plan_parts import plan_parts
 from three_d_generator.prepare_models import prepare_models
@@ -23,6 +24,7 @@ STEPS: list[tuple[str, Step]] = [
     ("check", check_models),
     ("review", review_models),
     ("package", package_product),
+    ("package_3mf", package_3mf),
 ]
 STEP_NAMES = [name for name, _ in STEPS]
 

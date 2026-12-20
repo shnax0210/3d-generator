@@ -59,6 +59,15 @@ def decimate(mesh: trimesh.Trimesh, max_faces: int) -> trimesh.Trimesh:
     return decimated if decimated.is_watertight or not mesh.is_watertight else mesh
 
 
+def simplify(mesh: trimesh.Trimesh, tolerances_mm: tuple[float, ...]) -> trimesh.Trimesh:
+    manifold = __to_manifold(mesh)
+    for tolerance in tolerances_mm:
+        simplified = __to_trimesh(manifold.simplify(tolerance))
+        if simplified.is_watertight:
+            return simplified
+    return mesh
+
+
 def place(mesh: trimesh.Trimesh, target_size_mm: float) -> trimesh.Trimesh:
     mesh = mesh.copy()
     mesh.apply_scale(target_size_mm / mesh.extents.max())

@@ -1,6 +1,6 @@
 # 3d-generator
 
-Turns one scene image into quality-checked, single-color, print-ready STL files of a 3D-printable playset for an Etsy digital listing: one large base landscape plus loose figures and accessories.
+Turns one scene image into quality-checked, single-color, print-ready STL files and a Bambu Studio project of a 3D-printable playset for an Etsy digital listing: one large base landscape plus loose figures and accessories.
 
 # Set up
 
@@ -37,9 +37,9 @@ Options:
 - `--name`: product name, a slug of lowercase letters, digits, and dashes. The product folder is `data/products/<name>`.
 - `--scene`: scene image. Required only on the first run of a product.
 - `--review`: comma-separated reviews, `plan`, `references`, `views`, `models`, or `all`. After each named step, the command prints the files to check and waits for Enter.
-- `--from` / `--to`: first and last step to run, by step name (`plan`, `crop`, `references`, `views`, `models`, `prepare`, `check`, `review`, `package`). All steps by default.
+- `--from` / `--to`: first and last step to run, by step name (`plan`, `crop`, `references`, `views`, `models`, `prepare`, `check`, `review`, `package`, `package_3mf`). All steps by default.
 
-Without `--review`, all steps run without stops and automatic checks replace the human reviews: a part that fails the mesh check (step 8) or the AI review (step 9) gets status `REJECTED`, and step 10 leaves it out of the package. At the end, the command prints the packaged parts, the rejected parts with the reasons, and the zip files.
+Without `--review`, all steps run without stops and automatic checks replace the human reviews: a part that fails the mesh check (step 8) or the AI review (step 9) gets status `REJECTED`, and steps 10 and 11 leave it out of the package. At the end, the command prints the packaged parts, the rejected parts with the reasons, the zip files, and the 3MF.
 
 While the command waits for Enter, you can:
 
@@ -60,6 +60,7 @@ data/products/frosty-falls/
     overview.png
     package/
         frosty-falls-1.zip
+        frosty-falls.3mf
     parts/
         reindeer/
             crop.png
@@ -85,6 +86,7 @@ Paths of part files in `product.json` are relative to the part folder. Other pat
             "count": 2,
             "bbox": [0.74, 0.48, 0.82, 0.62],
             "targetSizeMm": 50,
+            "color": "brown",
             "status": "APPROVED",
             "crop": "crop.png",
             "reference": {"file": "reference.png"},
@@ -96,7 +98,8 @@ Paths of part files in `product.json` are relative to the part folder. Other pat
         }
     ],
     "overview": "overview.png",
-    "package": {"files": ["package/frosty-falls-1.zip"], "parts": ["reindeer"]}
+    "package": {"files": ["package/frosty-falls-1.zip"], "parts": ["reindeer"]},
+    "project3mf": {"file": "package/frosty-falls.3mf", "plates": [["reindeer", "reindeer"]]}
 }
 ```
 
@@ -104,11 +107,12 @@ Paths of part files in `product.json` are relative to the part folder. Other pat
 - `count`: how many copies the buyer prints. The STL is stored once, as `<id>_x<count>.stl` in the zip.
 - `bbox`: `[x0, y0, x1, y1]` of the part in the scene, as fractions of the image size from the top-left corner.
 - `targetSizeMm`: the longest side of the printed part in mm. Figures are 40 to 60 mm, because buyers of similar playsets complain about small animals.
+- `color`: the filament color of the part in the 3MF, one of `white`, `black`, `gray`, `brown`, `beige`, `red`, `green`, `blue`.
 - `status`: `UNSET`, `APPROVED`, `DECLINED` (removed by a human, never processed again), or `REJECTED` (failed an automatic check, the reason is in `rejectReason`).
 
 # Run single steps
 
-Every step has its own script. The scripts of steps 2 to 10 take the same options:
+Every step has its own script. The scripts of steps 2 to 11 take the same options:
 
 - `-i` / `--input`: path to the product folder, the last changed folder in `data/products` by default.
 - `-p` / `--part`: one or more part ids, all parts by default. Named `REJECTED` parts are processed too, so you can redo a rejected part.
@@ -129,7 +133,7 @@ uv run scripts/create_product.py --scene data/examples/input1.jpg --name frosty-
 
 ## 2. Plan parts
 
-Claude looks at the scene image and lists the parts with the prompt `prompts/plan_parts.md`: one base with the terrain only, plus 6 to 13 loose pieces (figures, houses, trees and other freestanding objects), identical pieces as one part with `count`. The result is validated, and an invalid answer stops the step.
+Claude looks at the scene image and lists the parts with the prompt `prompts/plan_parts.md`: one base with the terrain only, plus 6 to 13 loose pieces (figures, houses, trees and other freestanding objects), identical pieces as one part with `count`. The result is validated, and an invalid answer stops the step. Then Claude picks the filament `color` of each part from the palette with the prompt `prompts/pick_colors.md`.
 
 ```
 uv run scripts/plan_parts.py -i data/products/frosty-falls
@@ -137,7 +141,7 @@ uv run scripts/plan_parts.py -i data/products/frosty-falls
 
 - Input: `scene.<ext>`.
 - Output: `parts` in `product.json`.
-- Optional review `plan`: edit the parts list, for example fix a `bbox` or a `targetSizeMm`, remove a part, or set it to `DECLINED`.
+- Optional review `plan`: edit the parts list, for example fix a `bbox`, a `targetSizeMm` or a `color`, remove a part, or set it to `DECLINED`.
 
 ## 3. Crop parts
 
@@ -235,6 +239,31 @@ uv run scripts/package_product.py -i data/products/frosty-falls
 - Input: `model.stl` of every packaged part.
 - Output: `package/<name>-<n>.zip`, `package` in `product.json`.
 
+## 11. Package Bambu Studio project
+
+Writes one Bambu Studio project `package/<name>.3mf` with the parts of step 10, ready to print on a Bambu Lab P1S or X1 (256 x 256 mm bed):
+
+- Plates: the base alone on plate 1, then the other parts with all their copies (`count`), one color per plate so the printer never changes the filament during a plate. A color with many parts continues on the next plate.
+- Filaments: one Bambu PLA Basic filament per palette color (`white`, `black`, `gray`, `brown`, `beige`, `red`, `green`, `blue`); every part prints with the filament of its `color`.
+- Print settings: `templates/bambu_project_settings.json`, the full settings of Bambu Studio for a P1S 0.4 nozzle with `0.20mm Standard @BBL X1C`, tree supports, and 15 % infill. Bambu Studio fills missing settings with generic defaults instead of the printer presets, so the template has all of them.
+- Meshes: simplified with a tolerance of 0.05 mm (finer if the result is not watertight), so the file stays far below 20 MB while the STL zips keep the full detail. The copies of a part share one mesh.
+- Plate thumbnails: rendered with pyvista.
+
+If a part has no `color`, the step asks Claude for it first with the prompt `prompts/pick_colors.md` and saves it to `product.json`. With `-rd`, it picks the colors again for the parts in `-p` (all parts by default).
+
+```
+uv run scripts/package_3mf.py -i data/products/frosty-falls
+```
+
+- Input: `model.stl` and `color` of every part in `package`.
+- Output: `package/<name>.3mf`, `project3mf` in `product.json` (file and part ids per plate).
+
+To check the project, open it in Bambu Studio (File > Open Project) and slice all plates, or run the Bambu Studio CLI:
+
+```bash
+/Applications/BambuStudio.app/Contents/MacOS/BambuStudio --slice 0 --outputdir /tmp/slice data/products/frosty-falls/package/frosty-falls.3mf
+```
+
 Print the summary of a product again at any time:
 
 ```
@@ -246,10 +275,13 @@ uv run scripts/summary.py -i data/products/frosty-falls
 - Step 4 depends on the private web API of Tripo Studio and a logged-in Chrome. If it breaks, use `REFERENCE_BACKEND=split`, or put your own `reference.png` files in place during the `references` review.
 - The image model can simplify objects (for example, a boat loses its cabin). Check the references in the `references` review.
 - A Tripo task that fails stops the run with an error. Run the command again to continue, or redo the part with `-rd`.
+- The 3MF is for Bambu Lab P1S and X1 printers. For another printer, the buyer selects it in Bambu Studio. OrcaSlicer is not tested.
+- The plate packing is simple rows without rotation, so some plates have free space.
 
 # Tests
 
 ```
 uv run tests/test_mesh.py
 uv run tests/test_package.py
+uv run tests/test_package_3mf.py
 ```

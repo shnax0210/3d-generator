@@ -1,4 +1,3 @@
-import shutil
 import zlib
 from pathlib import Path
 from typing import NamedTuple
@@ -73,9 +72,9 @@ def package_product(product_dir: Path, part_ids: list[str] | None, redo: bool) -
         raise ValueError(f"{product_dir}: no parts to package")
 
     package_dir = product_dir / PACKAGE_DIR
-    if package_dir.exists():
-        shutil.rmtree(package_dir)
-    package_dir.mkdir()
+    package_dir.mkdir(exist_ok=True)
+    for old_zip in package_dir.glob("*.zip"):
+        old_zip.unlink()
 
     files = []
     for number, entries in enumerate(__bins([__entry(product_dir, part) for part in parts]), start=1):
