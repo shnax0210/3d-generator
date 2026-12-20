@@ -1,1 +1,242 @@
 # 3d-generator
+
+Turns one scene image into quality-checked, single-color, print-ready STL files of a 3D-printable playset for an Etsy digital listing: one large base landscape plus loose figures and accessories.
+
+# Set up
+
+1. Clone the repository.
+2. Install [uv](https://docs.astral.sh/uv/).
+3. Run `uv sync` in the project root.
+4. Install [Claude Code](https://docs.claude.com/en/docs/claude-code) and log in with `claude` and then `/login`. The pipeline runs it headless (`claude -p`) to plan the parts and to review the models. To use another compatible command, set the env var `AI_COMMAND`. For example, for CodeMie log in with `codemie profile login --url https://codemie.lab.epam.com/code-assistant-api` and run the pipeline with `AI_COMMAND=codemie-claude`.
+5. Log in to Tripo Studio once:
+
+```
+uv run scripts/tripo_tools.py
+```
+
+The script opens the browser for the Tripo OAuth sign-in, stores the tokens for the next runs, and saves the live Tripo tool schemas to `docs/tripo-tools.json`. It is read-only and costs no credits. If the sign-in fails with `No CSRF value available in the session cookie`, close all other Tripo sign-in tabs and run the script again: Tripo keeps only one sign-in cookie per browser.
+
+The Tripo steps spend the credits of your Tripo Studio account. An HD model costs about 45 credits, and the image steps (split, upscale, views) add more. The Tripo MCP does not show the cost, so check the balance in Tripo Studio.
+
+# Run the pipeline
+
+```
+uv run scripts/run_pipeline.py --scene data/examples/input1.jpg --name frosty-falls
+```
+
+Options:
+
+- `--name`: product name, a slug of lowercase letters, digits, and dashes. The product folder is `data/products/<name>`.
+- `--scene`: scene image. Required only on the first run of a product.
+- `--review`: comma-separated reviews, `plan`, `references`, `views`, `models`, or `all`. After each named step, the command prints the files to check and waits for Enter.
+- `--from` / `--to`: first and last step to run, by step name (`plan`, `crop`, `references`, `views`, `models`, `prepare`, `check`, `review`, `package`). All steps by default.
+
+Without `--review`, all steps run without stops and automatic checks replace the human reviews: a part that fails the mesh check (step 8) or the AI review (step 9) gets status `REJECTED`, and step 10 leaves it out of the package. At the end, the command prints the packaged parts, the rejected parts with the reasons, and the zip files.
+
+While the command waits for Enter, you can:
+
+- edit `product.json`, for example set the `status` of a part to `DECLINED` to drop it,
+- replace a file, for example `reference.png` of a part,
+- redo one part in another terminal with its step script, for example `uv run scripts/generate_models.py -i data/products/frosty-falls -p reindeer -rd`.
+
+The next step reloads `product.json`. The steps skip work that is already done, so a re-run after a failure or a stop continues where it stopped and spends no credits on finished parts. Use `--to views` to stop, review at your own pace, and continue later with `--from models`.
+
+# Product data
+
+Every product has a folder in `data/products`:
+
+```
+data/products/frosty-falls/
+    product.json
+    scene.jpg
+    overview.png
+    package/
+        frosty-falls-1.zip
+    parts/
+        reindeer/
+            crop.png
+            reference.png
+            views/front.png, left.png, back.png, right.png
+            raw.glb
+            model.stl
+            renders/front.png, left.png, back.png, top.png
+```
+
+Paths of part files in `product.json` are relative to the part folder. Other paths are relative to the product folder.
+
+```json
+{
+    "name": "frosty-falls",
+    "scene": "scene.jpg",
+    "parts": [
+        {
+            "id": "reindeer",
+            "name": "Reindeer",
+            "description": "standing adult reindeer with antlers",
+            "kind": "figure",
+            "count": 2,
+            "bbox": [0.74, 0.48, 0.82, 0.62],
+            "targetSizeMm": 50,
+            "status": "APPROVED",
+            "crop": "crop.png",
+            "reference": {"file": "reference.png"},
+            "views": {"taskId": "...", "idempotencyKey": "...", "files": {"front": "views/front.png"}},
+            "model": {"taskId": "...", "idempotencyKey": "...", "raw": "raw.glb", "stl": "model.stl"},
+            "check": {"watertight": true, "bodies": 1, "minWallP5Mm": 1.6, "overhangPct": 12.0, "passed": true, "failures": []},
+            "renders": ["renders/front.png"],
+            "review": {"verdict": "APPROVED", "notes": "..."}
+        }
+    ],
+    "overview": "overview.png",
+    "package": {"files": ["package/frosty-falls-1.zip"], "parts": ["reindeer"]}
+}
+```
+
+- `kind`: `base` (the landscape the figures stand on), `figure` (animals, people), or `accessory` (sled, tree).
+- `count`: how many copies the buyer prints. The STL is stored once, as `<id>_x<count>.stl` in the zip.
+- `bbox`: `[x0, y0, x1, y1]` of the part in the scene, as fractions of the image size from the top-left corner.
+- `targetSizeMm`: the longest side of the printed part in mm. Figures are 40 to 60 mm, because buyers of similar playsets complain about small animals.
+- `status`: `UNSET`, `APPROVED`, `DECLINED` (removed by a human, never processed again), or `REJECTED` (failed an automatic check, the reason is in `rejectReason`).
+
+# Run single steps
+
+Every step has its own script. The scripts of steps 2 to 10 take the same options:
+
+- `-i` / `--input`: path to the product folder, the last changed folder in `data/products` by default.
+- `-p` / `--part`: one or more part ids, all parts by default. Named `REJECTED` parts are processed too, so you can redo a rejected part.
+- `-rd` / `--redo`: redo the work that is already done, overwriting the files and the fields of `product.json`. For the Tripo steps, this submits new paid jobs.
+
+All steps skip parts with status `DECLINED`, and parts with status `REJECTED` unless they are named with `-p`.
+
+## 1. Create product
+
+Copies the scene image into a new product folder and writes `product.json` with an empty `parts` list. If the product exists with the same scene, it does nothing.
+
+```
+uv run scripts/create_product.py --scene data/examples/input1.jpg --name frosty-falls
+```
+
+- Input: the scene image.
+- Output: `scene.<ext>`, `product.json`.
+
+## 2. Plan parts
+
+Claude looks at the scene image and lists the parts with the prompt `prompts/plan_parts.md`: one base plus 6 to 11 loose pieces, identical pieces as one part with `count`. The result is validated, and an invalid answer stops the step.
+
+```
+uv run scripts/plan_parts.py -i data/products/frosty-falls
+```
+
+- Input: `scene.<ext>`.
+- Output: `parts` in `product.json`.
+- Optional review `plan`: edit the parts list, for example fix a `bbox` or a `targetSizeMm`, remove a part, or set it to `DECLINED`.
+
+## 3. Crop parts
+
+Crops every part from the scene by its `bbox` with a small margin.
+
+```
+uv run scripts/crop_parts.py -i data/products/frosty-falls
+```
+
+- Input: `scene.<ext>`, `bbox`.
+- Output: `crop.png`.
+
+## 4. Make references
+
+Tripo isolates the part on a clean background (`tripo_split_image`) and upscales it (`tripo_upscale_image`).
+
+```
+uv run scripts/make_references.py -i data/products/frosty-falls
+```
+
+- Input: `crop.png`.
+- Output: `reference.png`.
+- Optional review `references`: replace a `reference.png` with a better image, or decline the part.
+
+## 5. Generate views
+
+Tripo generates the front, left, back, and right views of the part from the reference (`tripo_generate_multiview_images`).
+
+```
+uv run scripts/generate_views.py -i data/products/frosty-falls
+```
+
+- Input: `reference.png`.
+- Output: `views/*.png`.
+- Optional review `views`: check that the views show the same object, redo or decline a part.
+
+## 6. Generate models
+
+Tripo generates an untextured HD model from the 4 views (`tripo_multiview_to_model`) with the face budget of the part kind (200k for figures and accessories, 700k for the base). The step exports it as STL, because Tripo GLB exports are meshopt-compressed, and stores it as `raw.glb`. The task ids and the idempotency keys are stored in `product.json` before the step waits for a result, so an interrupted run continues with the same paid job.
+
+```
+uv run scripts/generate_models.py -i data/products/frosty-falls
+```
+
+- Input: `views/*.png`.
+- Output: `raw.glb`.
+
+## 7. Prepare models
+
+Turns the mesh Z-up with the front to -Y, repairs it to one watertight body, cuts a flat bottom, decimates it to the face budget if it has more faces, and scales the longest side to `targetSizeMm`. If the decimation breaks the mesh, the step keeps all faces. A part that cannot be repaired gets status `REJECTED`.
+
+```
+uv run scripts/prepare_models.py -i data/products/frosty-falls
+```
+
+- Input: `raw.glb`.
+- Output: `model.stl` (binary STL in mm).
+
+## 8. Check models
+
+Measures every model for FDM printing with a 0.4 mm nozzle and renders 4 views. A part fails when the mesh is not watertight, has more than one body, has walls thinner than 1.2 mm (5th percentile, inward ray casting), or stands on less than 20 mm². The overhang percentage (faces steeper than 45° downward) is reported only. A failing part gets status `REJECTED`. The step also writes `overview.png` with all parts.
+
+```
+uv run scripts/check_models.py -i data/products/frosty-falls
+```
+
+- Input: `model.stl`.
+- Output: `check` in `product.json`, `renders/*.png`, `overview.png`.
+
+## 9. Review models
+
+Claude compares the renders with the reference image with the prompt `prompts/review_models.md` and returns `APPROVED` or `REJECTED` with notes. A rejected part gets status `REJECTED`.
+
+```
+uv run scripts/review_models.py -i data/products/frosty-falls
+```
+
+- Input: `reference.png` (or `crop.png`), `renders/*.png`.
+- Output: `review` and `status` in `product.json`.
+- Optional review `models`: look at `overview.png` and the renders, approve (`APPROVED`), decline (`DECLINED`), or redo a part.
+
+## 10. Package product
+
+Zips the STL files of all parts that are not `DECLINED` or `REJECTED` into at most 5 zips under 20 MB each (the Etsy limit for digital files). It stops with an error if the parts do not fit.
+
+```
+uv run scripts/package_product.py -i data/products/frosty-falls
+```
+
+- Input: `model.stl` of every packaged part.
+- Output: `package/<name>-<n>.zip`, `package` in `product.json`.
+
+Print the summary of a product again at any time:
+
+```
+uv run scripts/summary.py -i data/products/frosty-falls
+```
+
+# Known limitations
+
+- Tripo has no image editing tool, so the reference of the base is the whole scene. The base model therefore has all figures fused onto it, like a diorama. Replace `parts/base/reference.png` during the `references` review with an image of the empty landscape to get a plain base.
+- Objects that overlap in the scene can end up in one model (for example two huskies). The AI review rejects such models; redo the part with a better `bbox` or a replaced reference.
+- A Tripo task that fails stops the run with an error. Run the command again to continue, or redo the part with `-rd`.
+
+# Tests
+
+```
+uv run tests/test_mesh.py
+uv run tests/test_package.py
+```
