@@ -6,5 +6,5 @@ dist/
 .venv
 .DS_Store
 
-data/products/
+data/
 tmp/
