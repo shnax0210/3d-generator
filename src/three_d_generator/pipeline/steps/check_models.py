@@ -2,7 +2,7 @@ from pathlib import Path
 
 import trimesh
 
-from three_d_generator.mesh.check import check_mesh
+from three_d_generator.mesh.check import MIN_WALL_MM, check_mesh
 from three_d_generator.mesh.render import render_overview, render_views
 from three_d_generator.product.model import PartStatus, accept, reject, selected_parts
 from three_d_generator.product.store import load_product, part_dir, save_product
@@ -15,7 +15,7 @@ OVERVIEW_VIEW = "top"
 def __check_part(product_dir: Path, part: dict) -> None:
     folder = part_dir(product_dir, part["id"])
     stl_path = folder / part["model"]["stl"]
-    check = check_mesh(trimesh.load_mesh(stl_path), part["kind"])
+    check = check_mesh(trimesh.load_mesh(stl_path), part["kind"], part.get("minWallMm", MIN_WALL_MM))
     part["check"] = check
     part["renders"] = [path.relative_to(folder).as_posix() for path in render_views(stl_path, folder / RENDERS_DIR)]
     if not check["passed"]:

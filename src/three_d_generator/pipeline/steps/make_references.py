@@ -1,35 +1,12 @@
+import re
 from pathlib import Path
 
-from PIL import Image
-
 from three_d_generator.integrations.ai import default_ai, read_prompt
+from three_d_generator.pipeline.steps.plan_parts import crop_parts
 from three_d_generator.product.model import PartKind, PartStatus, selected_parts
 from three_d_generator.product.store import load_product, part_dir, save_product
 
-CROP_FILE = "crop.png"
 REFERENCE_FILE = "reference.png"
-__MARGIN = 0.08
-
-
-def __crop_box(bbox: list[float], size: tuple[int, int]) -> tuple[int, int, int, int]:
-    x0, y0, x1, y1 = bbox
-    margin_x, margin_y = (x1 - x0) * __MARGIN, (y1 - y0) * __MARGIN
-    width, height = size
-    return (
-        round(max(0.0, x0 - margin_x) * width),
-        round(max(0.0, y0 - margin_y) * height),
-        round(min(1.0, x1 + margin_x) * width),
-        round(min(1.0, y1 + margin_y) * height),
-    )
-
-
-def __crop(product_dir: Path, product: dict, parts: list[dict]) -> None:
-    with Image.open(product_dir / product["scene"]) as scene:
-        for part in parts:
-            box = __crop_box(part["bbox"], scene.size)
-            scene.crop(box).save(part_dir(product_dir, part["id"]) / CROP_FILE)
-            part["crop"] = CROP_FILE
-            print(f"{part['id']}: cropped {box}")
 
 
 def __pending_parts(product_dir: Path, product: dict, part_ids: list[str] | None, redo: bool) -> list[dict]:
@@ -47,16 +24,17 @@ def __pending_parts(product_dir: Path, product: dict, part_ids: list[str] | None
 
 
 def __prompt(product: dict, part: dict) -> str:
-    if part["kind"] != PartKind.BASE:
-        return read_prompt("reference_image").format(name=part["name"], description=part["description"], kind=part["kind"], targetSizeMm=part["targetSizeMm"])
+    template = part.get("referencePrompt") or read_prompt("base_image" if part["kind"] == PartKind.BASE else "reference_image")
     loose = [other["name"] for other in product["parts"] if other["kind"] != PartKind.BASE and other["status"] != PartStatus.DECLINED]
-    return read_prompt("base_image").format(description=part["description"], loose_parts=", ".join(loose))
+    values = {key: part[key] for key in ("name", "description", "kind", "targetSizeMm")}
+    values["loose_parts"] = ", ".join(loose)
+    return re.sub(r"\{(\w+)\}", lambda match: str(values.get(match[1], match[0])), template)
 
 
 def make_references(product_dir: Path, part_ids: list[str] | None, redo: bool) -> None:
     product = load_product(product_dir)
     parts = __pending_parts(product_dir, product, part_ids, redo)
-    __crop(product_dir, product, parts)
+    crop_parts(product_dir, product, parts)
     save_product(product_dir, product)
     ai = default_ai()
     for part in parts:

@@ -29,17 +29,17 @@ def __bottom_mask(mesh: trimesh.Trimesh) -> np.ndarray:
     return at_min_z & (mesh.face_normals[:, 2] < BOTTOM_NORMAL_Z)
 
 
-def __failures(check: dict, min_contact_mm2: float) -> list[str]:
+def __failures(check: dict, min_contact_mm2: float, min_wall_mm: float) -> list[str]:
     rules = [
         (check["watertight"], "mesh is not watertight"),
         (check["bodies"] == MAX_BODIES, f"{check['bodies']} bodies, expected {MAX_BODIES}"),
-        (check["minWallP5Mm"] >= MIN_WALL_MM, f"walls too thin: p5 {check['minWallP5Mm']} mm < {MIN_WALL_MM} mm"),
+        (check["minWallP5Mm"] >= min_wall_mm, f"walls too thin: p5 {check['minWallP5Mm']} mm < {min_wall_mm} mm"),
         (check["contactAreaMm2"] >= min_contact_mm2, f"cannot stand: contact {check['contactAreaMm2']} mm2 < {min_contact_mm2:.1f} mm2"),
     ]
     return [reason for ok, reason in rules if not ok]
 
 
-def check_mesh(mesh: trimesh.Trimesh, kind: str) -> dict:
+def check_mesh(mesh: trimesh.Trimesh, kind: str, min_wall_mm: float = MIN_WALL_MM) -> dict:
     # ponytail: same thresholds for every kind; `kind` keeps the agreed signature for per-kind limits later
     bottom = __bottom_mask(mesh)
     overhang = (mesh.face_normals[:, 2] < OVERHANG_NORMAL_Z) & ~bottom
@@ -54,5 +54,6 @@ def check_mesh(mesh: trimesh.Trimesh, kind: str) -> dict:
         "faces": len(mesh.faces),
         "fileSizeMb": round((STL_HEADER_BYTES + STL_FACE_BYTES * len(mesh.faces)) / 1e6, 1),
     }
-    failures = __failures(check, min(MIN_CONTACT_MM2, MIN_CONTACT_FOOTPRINT_SHARE * mesh.extents[0] * mesh.extents[1]))
+    min_contact_mm2 = min(MIN_CONTACT_MM2, MIN_CONTACT_FOOTPRINT_SHARE * mesh.extents[0] * mesh.extents[1])
+    failures = __failures(check, min_contact_mm2, min_wall_mm)
     return check | {"passed": not failures, "failures": failures}

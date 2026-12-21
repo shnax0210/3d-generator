@@ -8,7 +8,7 @@ from functools import partial
 from pathlib import Path
 
 from three_d_generator.paths import PRODUCTS_ROOT, PROJECT_ROOT
-from three_d_generator.pipeline.runner import run_pipeline, step_script
+from three_d_generator.pipeline.runner import STEP_NAMES, run_pipeline, step_script
 
 Command = Callable[[str, Path, str | None], list[str]]
 LOG_LINES = 2000
@@ -25,7 +25,7 @@ class JobStopped(Exception):
 
 
 def step_command(step: str, product_dir: Path, part_id: str | None) -> list[str]:
-    redo = ["-p", part_id, "-rd"] if part_id else []
+    redo = ["-p", part_id, "-rd"] if part_id and step != "package" else []
     return [sys.executable, "-u", str(step_script(step)), "-i", str(product_dir), *redo]
 
 
@@ -58,10 +58,10 @@ class Job:
             if self.__state in BUSY:
                 raise JobConflict(f"Job is {self.__state} for product {self.__product}")
             self.__reset(product)
-        self.__spawn(partial(run_pipeline, self.__root / product, start, end, reviews, self.__run_step, self.__pause), "done", "failed")
+        self.__spawn(partial(run_pipeline, self.__root / product, start, end, reviews, self.__execute, self.__pause), "done", "failed")
         return self.snapshot()
 
-    def redo(self, product: str, step: str, part_id: str) -> dict:
+    def redo(self, product: str, step: str, part_id: str, cascade: bool = False) -> dict:
         with self.__lock:
             if self.__state == "running":
                 raise JobConflict(f"Job is running {self.__step} for product {self.__product}")
@@ -73,7 +73,9 @@ class Job:
             else:
                 self.__reset(product)
         outcomes = ("waiting", "waiting") if at_gate else ("done", "failed")
-        self.__spawn(partial(self.__execute, step, self.__root / product, part_id), *outcomes)
+        end = STEP_NAMES[-1] if cascade else step
+        run_step = partial(self.__execute, part_id=part_id)
+        self.__spawn(partial(run_pipeline, self.__root / product, step, end, set(), run_step), *outcomes)
         return self.snapshot()
 
     def resume(self) -> dict:
@@ -139,10 +141,7 @@ class Job:
             return
         self.__finish(finished)
 
-    def __run_step(self, step: str, product_dir: Path) -> None:
-        self.__execute(step, product_dir, None)
-
-    def __execute(self, step: str, product_dir: Path, part_id: str | None) -> None:
+    def __execute(self, step: str, product_dir: Path, part_id: str | None = None) -> None:
         command = self.__command(step, product_dir, part_id)
         with self.__lock:
             if self.__stopping:

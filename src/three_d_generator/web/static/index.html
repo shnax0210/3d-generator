@@ -41,9 +41,17 @@
             <section class="panel preview">
                 <header>
                     <h2>Scene</h2>
-                    <label><input id="boxes" type="checkbox"> Show boxes</label>
+                    <div class="actions">
+                        <label><input id="boxes" type="checkbox"> Show boxes</label>
+                        <button id="select-parts" class="mut">
+                            <svg viewBox="0 0 18 18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round">
+                                <rect x="2" y="2" width="12" height="12" rx="2" stroke-dasharray="3 2"/>
+                                <path d="M9 9l8 3-4 1-1 4Z" fill="white"/>
+                            </svg>Select parts
+                        </button>
+                    </div>
                 </header>
-                <div class="stage"><div id="scene"></div></div>
+                <div class="stage"><div id="scene" class="scene"></div></div>
             </section>
             <section class="panel pipeline">
                 <header>
@@ -73,6 +81,10 @@
         <section>
             <h2>Parts <span id="count"></span></h2>
             <div id="parts"></div>
+            <details id="removed" hidden>
+                <summary></summary>
+                <div id="removed-parts"></div>
+            </details>
         </section>
         <section>
             <h2>Package</h2>
@@ -80,6 +92,21 @@
         </section>
     </div>
 </main>
+<dialog id="selection" aria-labelledby="selection-title">
+    <header>
+        <h2 id="selection-title">Select parts</h2>
+        <button id="selection-done">Done</button>
+    </header>
+    <p class="info">Drag a box around an object or select a box to find its part. Add, Remove and Restore save immediately.</p>
+    <p id="selection-message" role="status"></p>
+    <div class="selection-layout">
+        <div class="stage"><div id="selection-scene" class="scene"></div></div>
+        <div class="selection-side">
+            <div id="selection-list"></div>
+            <form id="new-part" hidden></form>
+        </div>
+    </div>
+</dialog>
 <dialog id="viewer" aria-labelledby="viewer-title">
     <header><strong id="viewer-title"></strong><button id="viewer-close">Close</button></header>
     <div id="viewer-canvas"></div>

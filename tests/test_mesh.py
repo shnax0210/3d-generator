@@ -87,6 +87,7 @@ def test_thin_plate_fails_wall_check() -> None:
     assert check["minWallP5Mm"] < 1.2
     assert not check["passed"]
     assert any("walls too thin" in failure for failure in check["failures"])
+    assert check_mesh(trimesh.creation.box((30, 30, 0.5)), "accessory", min_wall_mm=0.4)["passed"]
 
 
 def test_cube_passes_check() -> None:

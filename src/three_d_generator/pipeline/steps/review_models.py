@@ -30,7 +30,7 @@ def review_models(product_dir: Path, part_ids: list[str] | None, redo: bool) -> 
         if "review" in part and not redo:
             continue
 
-        review = __review(ai, prompt, part_dir(product_dir, part["id"]), part)
+        review = __review(ai, part.get("reviewPrompt") or prompt, part_dir(product_dir, part["id"]), part)
         part["review"] = review
         if review["verdict"] == PartStatus.APPROVED:
             accept(part, PartStatus.APPROVED)

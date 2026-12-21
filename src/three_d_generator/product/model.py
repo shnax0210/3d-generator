@@ -23,6 +23,10 @@ ZIP_LIMIT_BYTES = 19_500_000
 MAX_ZIPS = 5
 
 
+def face_limit(part: dict) -> int:
+    return part.get("faceLimit", FACE_BUDGETS[PartKind(part["kind"])])
+
+
 def __is_selected(part: dict, part_ids: list[str] | None) -> bool:
     if part["status"] == PartStatus.DECLINED:
         return False

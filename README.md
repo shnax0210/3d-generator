@@ -16,7 +16,7 @@ uv run scripts/tripo_tools.py
 
 The script opens the browser for the Tripo OAuth sign-in, stores the tokens for the next runs, and saves the live Tripo tool schemas to `docs/tripo-tools.json`. It is read-only and costs no credits. If the sign-in fails with `No CSRF value available in the session cookie`, close all other Tripo sign-in tabs and run the script again: Tripo keeps only one sign-in cookie per browser.
 
-Step 4 spends the credits of your Tripo Studio account. Each part costs one HD model task (about 45 credits). A redo with `-rd` costs the same again. The Tripo MCP does not show the cost, so check the balance in Tripo Studio.
+Step 4 spends Tripo Studio credits. Each part uses one paid HD model task. A redo with `-rd` submits a new task. The cost can vary with the settings. Check the price and balance in Tripo Studio.
 
 # Run the pipeline
 
@@ -52,8 +52,34 @@ Open http://127.0.0.1:8000. Use `--port` to select another port. The app runs on
 In the app, you can:
 
 - create a product from a scene image,
+- select objects in **Scene** to add, remove or restore parts,
 - run the steps with the same `from`, `to`, and review options as `run_pipeline.py`, and see the log,
-- at a review: change the status and the fields of a part, upload a `reference.png`, redo one part with a step, and view the STL in 3D, then continue.
+- click a part or press Enter on its card to expand the steps. Edit the fields and select **Save changes**. Uploading a reference replaces the image immediately.
+
+## Select parts
+
+Open **Select parts** in **Scene**. To start with automatic selections, run **Plan** first. Plan skips a product that already has parts.
+
+- Drag a box around one object. To use the keyboard, select **+ Add part** and enter the four bounds. Enter a name, select the kind and color, then select **Add part**. The app saves the crop and estimates the size from the box. Check **Size (mm)** in **Prepare**. For identical objects, set **Count** in **Package**.
+- Select a numbered box to find the part in the list. **Remove** sets its status to `DECLINED` and keeps its files. **Restore** returns it to its previous status. You can select up to 14 parts, including at most one base.
+
+Each action saves immediately. Run **Package** again to update existing downloads.
+
+## Edit a part
+
+**Redo** runs just the selected step. **Redo from here** runs that step and all later steps in order through Package. For example, starting at Prepare runs Prepare, Check, Review and Package. The app asks for confirmation before a run that includes the paid Models step. A run started during a review returns to that review when it finishes.
+
+| Step | Part settings and actions |
+| --- | --- |
+| Plan | Edit or regenerate the name and description of this part from the scene. Edit the bounds and select **Redo crop** to save only the bounds and refresh the crop. **Save changes** also refreshes the crop when the bounds change. |
+| References | Set the image prompt. Generate or upload a reference. |
+| Models | Use the image from References. Set the Tripo HD version, geometry quality and face limit. Confirm the paid job to generate a new model. |
+| Prepare | Set the longest side in mm. Prepare, view or download the STL. |
+| Check | Set the minimum wall thickness in mm. Inspect the measurements and renders. |
+| Review | Edit the review prompt or set the status manually. Keep the JSON output instructions in the prompt. |
+| Package | Set the count and filament color. Both actions rebuild the files for all eligible parts with the saved colors. |
+
+Prompt edits apply only to the selected part. **Use default** restores a reference or review template when you save. Reference prompts can include `{name}`, `{kind}`, `{description}`, `{targetSizeMm}` and `{loose_parts}`.
 
 The app runs each step as its step script in a subprocess, so the steps behave the same as in the terminal. The app runs only one step at a time. While a step runs, the app does not accept edits.
 
@@ -113,9 +139,13 @@ Paths of part files in `product.json` are relative to the part folder. Other pat
 - `kind`: `base` (the landscape the figures stand on), `figure` (animals, people), or `accessory` (sled, tree).
 - `count`: how many copies the buyer prints. The STL is stored once, as `<id>_x<count>.stl` in the zip.
 - `bbox`: `[x0, y0, x1, y1]` of the part in the scene, as fractions of the image size from the top-left corner.
-- `relativeSize`: from the AI. The real longest side of one copy, divided by the real longest side of the base, as in the scene, with a correction for the depth. The base has 1.
+- `relativeSize`: the real longest side of one copy divided by the real longest side of the base. Plan corrects for depth. For manual selections, the app divides the longest side of the box by the longest side of the scene image. The base has 1.
 - `targetSizeMm`: the longest side of the printed part in mm, calculated from `relativeSize`. The base is 92 % of the 256 mm bed, which is 235 mm. A loose part is 235 mm x `relativeSize`, rounded and clamped to 10 to 60 mm: the minimum keeps small props printable, and the maximum keeps a part on a shared plate.
 - `color`: the filament color of the part in the 3MF, one of `white`, `black`, `gray`, `brown`, `beige`, `red`, `green`, `blue` (light ice blue).
+- `referencePrompt` and `reviewPrompt` optionally override the prompt files for this part.
+- `modelVersion` selects HD `v3.5-20261108` (default) or `v3.1-20260211`. `geometryQuality` selects `standard` (default) or `detailed`.
+- `faceLimit` overrides the face budget for generation and STL preparation. The minimum is 500. HD v3.5 accepts up to 2 million standard or 5 million detailed faces. HD v3.1 accepts up to 1 million standard or 2 million detailed faces.
+- `minWallMm` optionally overrides the default wall thickness threshold of 1.2 mm.
 - `status`: `UNSET`, `APPROVED`, `DECLINED` (removed by a human, never processed again), or `REJECTED` (failed an automatic check, the reason is in `rejectReason`).
 
 # Run single steps
@@ -141,6 +171,8 @@ uv run scripts/pipeline/01_create_product.py --scene data/examples/input1.jpg --
 
 ## 2. Plan parts
 
+With `-p <id> -rd`, the planner uses `prompts/replan_part.md` to update only the name and description of each selected part. Without a part selection, the planner processes the whole scene.
+
 Codex looks at the scene image and lists the parts with the prompt `prompts/plan_parts.md`:
 
 - One base. It includes the terrain and all structures that are molded into the landscape: buildings, igloos, trees, slides, stairs, bridges, platforms, caves and ice floes.
@@ -155,7 +187,7 @@ uv run scripts/pipeline/02_plan_parts.py -i data/products/frosty-falls
 ```
 
 - Input: `scene.<ext>`.
-- Output: `parts` in `product.json`.
+- Output: `parts` in `product.json` and `crop.png` for each part.
 - Optional review `plan`: edit the parts list, for example fix a `bbox`, a `targetSizeMm` or a `color`, remove a part, or set it to `DECLINED`.
 
 ## 3. Make references
@@ -180,7 +212,9 @@ uv run scripts/pipeline/03_make_references.py -i data/products/frosty-falls
 
 ## 4. Generate models
 
-Tripo generates an untextured HD model from the one reference image (`tripo_image_to_model`) with the face budget of the part kind (200k for figures and accessories, 700k for the base). The step exports it as STL, because Tripo GLB exports are meshopt-compressed, and stores it as `raw.glb`. The task ids and the idempotency keys are stored in `product.json` before the step waits for a result, so an interrupted run continues with the same paid job.
+Tripo generates an untextured HD model from a reference image (`tripo_image_to_model`). The default face limit is 200,000 for figures and accessories and 700,000 for the base. The step exports the model as STL because Tripo GLB exports use meshopt compression. It stores the result as `raw.glb`.
+
+The pipeline saves the generation settings in `model.settings` with the task ids and idempotency keys. An interrupted run resumes the same paid job. Changes to the part settings apply to the next new job.
 
 ```
 uv run scripts/pipeline/04_generate_models.py -i data/products/frosty-falls
@@ -213,13 +247,13 @@ uv run scripts/pipeline/06_check_models.py -i data/products/frosty-falls
 
 ## 7. Review models
 
-Codex compares the renders with the reference image with the prompt `prompts/review_models.md` and returns `APPROVED` or `REJECTED` with notes. A rejected part gets status `REJECTED`.
+Codex compares the renders with the reference image. It uses `prompts/review_models.md` by default and returns `APPROVED` or `REJECTED` with notes. A rejected part gets status `REJECTED`.
 
 ```
 uv run scripts/pipeline/07_review_models.py -i data/products/frosty-falls
 ```
 
-- Input: `reference.png` (or `crop.png`), `renders/*.png`.
+- Input: `renders/*.png` and `reference.png` (or `crop.png`).
 - Output: `review` and `status` in `product.json`.
 - Optional review `models`: look at `overview.png` and the renders, approve (`APPROVED`), decline (`DECLINED`), or redo a part.
 
@@ -283,6 +317,7 @@ The dependencies go in one direction: `web` uses `pipeline` and `product`, and `
 
 ```
 uv run tests/test_mesh.py
+uv run tests/test_models.py
 uv run tests/test_package.py
 uv run tests/test_package_3mf.py
 uv run tests/test_plan.py
