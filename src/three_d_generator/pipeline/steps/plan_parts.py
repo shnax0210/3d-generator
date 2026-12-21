@@ -24,7 +24,7 @@ def __is_bbox(bbox: list) -> bool:
     return len(bbox) == 4 and all(isinstance(value, int | float) and 0 <= value <= 1 for value in bbox) and bbox[0] < bbox[2] and bbox[1] < bbox[3]
 
 
-def __part_errors(part: dict) -> list[str]:
+def part_errors(part: dict) -> list[str]:
     wrong = [field for field, kind in FIELD_TYPES.items() if not isinstance(part.get(field), kind)]
     if wrong:
         return [f"missing or wrong type of fields {wrong}"]
@@ -42,7 +42,7 @@ def __plan_errors(answer: dict) -> list[str]:
     parts = answer.get("parts")
     if not isinstance(parts, list) or not all(isinstance(part, dict) for part in parts):
         return ["'parts' is not a list of objects"]
-    errors = [f"part {index} ({part.get('id')}): {error}" for index, part in enumerate(parts) for error in __part_errors(part)]
+    errors = [f"part {index} ({part.get('id')}): {error}" for index, part in enumerate(parts) for error in part_errors(part)]
     ids = [part.get("id") for part in parts]
     if len(ids) != len(set(ids)):
         errors.append(f"ids are not unique: {ids}")

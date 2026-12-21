@@ -9,8 +9,9 @@ from three_d_generator.pipeline.colors import PALETTE, pick_colors
 from three_d_generator.product.model import ZIP_LIMIT_BYTES, PartKind, selected_parts
 from three_d_generator.product.store import PACKAGE_DIR, PARTS_DIR, load_product, save_product
 
-# ponytail: deviations below the 0.2 mm layer height do not show in a print; the coarsest watertight tolerance wins, a part that stays leaky keeps its full mesh.
-SIMPLIFY_TOLERANCES_MM = (0.05, 0.02, 0.01)
+# ponytail: the finest tolerance whose total faces fit MAX_3MF_FACES wins; the ceiling is one total face budget for all parts, upgrade to a per-part budget.
+SIMPLIFY_TOLERANCES_MM = (0.002, 0.005, 0.01, 0.02, 0.05)
+MAX_3MF_FACES = 1_800_000
 COLORS = list(PALETTE)
 
 
@@ -25,11 +26,21 @@ def __fill_colors(product_dir: Path, product: dict, parts: list[dict], part_ids:
         print(f"{part['id']}: color {part['color']}")
 
 
-def __object(product_dir: Path, part: dict) -> ProjectObject:
-    mesh = trimesh.load(product_dir / PARTS_DIR / part["id"] / part["model"]["stl"], force="mesh")
-    simplified = simplify(mesh, SIMPLIFY_TOLERANCES_MM)
-    print(f"{part['id']}: {len(mesh.faces)} -> {len(simplified.faces)} faces, {part['color']}")
-    return ProjectObject(part["name"], simplified, COLORS.index(part["color"]) + 1)
+def __simplify(meshes: list[trimesh.Trimesh], max_faces: int) -> tuple[float, list[trimesh.Trimesh]]:
+    for index, tolerance in enumerate(SIMPLIFY_TOLERANCES_MM):
+        simplified = [simplify(mesh, SIMPLIFY_TOLERANCES_MM[index::-1]) for mesh in meshes]
+        if sum(len(mesh.faces) for mesh in simplified) <= max_faces:
+            break
+    return tolerance, simplified
+
+
+def __objects(product_dir: Path, parts: list[dict]) -> list[ProjectObject]:
+    meshes = [trimesh.load(product_dir / PARTS_DIR / part["id"] / part["model"]["stl"], force="mesh") for part in parts]
+    tolerance, simplified = __simplify(meshes, MAX_3MF_FACES)
+    print(f"Simplify tolerance: {tolerance} mm")
+    for part, mesh, simple in zip(parts, meshes, simplified):
+        print(f"{part['id']}: {len(mesh.faces)} -> {len(simple.faces)} faces, {part['color']}")
+    return [ProjectObject(part["name"], mesh, COLORS.index(part["color"]) + 1) for part, mesh in zip(parts, simplified)]
 
 
 def __plates(parts: list[dict], objects: list[ProjectObject]) -> list[list[Placement]]:
@@ -52,7 +63,7 @@ def package_3mf(product_dir: Path, part_ids: list[str] | None, redo: bool) -> No
     if unknown:
         raise ValueError(f"Unknown colors {unknown}, expected one of {COLORS}")
 
-    objects = [__object(product_dir, part) for part in parts]
+    objects = __objects(product_dir, parts)
     plates = __plates(parts, objects)
     thumbnails = [
         render_plate([(objects[place.object_index].mesh, place.x, place.y, PALETTE[parts[place.object_index]["color"]]) for place in plate], BED_MM)
@@ -64,7 +75,7 @@ def package_3mf(product_dir: Path, part_ids: list[str] | None, redo: bool) -> No
     write_project(path, objects, plates, list(PALETTE.values()), thumbnails)
     size = path.stat().st_size
     if size >= ZIP_LIMIT_BYTES:
-        raise RuntimeError(f"{path}: {size / 1e6:.1f} MB is over the Etsy limit {ZIP_LIMIT_BYTES / 1e6} MB; raise SIMPLIFY_TOLERANCES_MM")
+        raise RuntimeError(f"{path}: {size / 1e6:.1f} MB is over the Etsy limit {ZIP_LIMIT_BYTES / 1e6} MB; lower MAX_3MF_FACES")
 
     plate_ids = [[parts[place.object_index]["id"] for place in plate] for plate in plates]
     product["project3mf"] = {"file": path.relative_to(product_dir).as_posix(), "plates": plate_ids}

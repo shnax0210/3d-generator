@@ -41,6 +41,22 @@ While the command waits for Enter, you can:
 
 The next step reloads `product.json`. The steps skip work that is already done, so a re-run after a failure or a stop continues where it stopped and spends no credits on finished parts. Use `--to references` to stop, review at your own pace, and continue later with `--from models`.
 
+# Run the web app
+
+```
+uv run scripts/web_app.py
+```
+
+Open http://127.0.0.1:8000. Use `--port` to select another port. The app runs only on your computer and has one user.
+
+In the app, you can:
+
+- create a product from a scene image,
+- run the steps with the same `from`, `to`, and review options as `run_pipeline.py`, and see the log,
+- at a review: change the status and the fields of a part, upload a `reference.png`, redo one part with a step, and view the STL in 3D, then continue.
+
+The app runs each step as its step script in a subprocess, so the steps behave the same as in the terminal. The app runs only one step at a time. While a step runs, the app does not accept edits.
+
 # Product data
 
 Every product has a folder in `data/products`:
@@ -147,11 +163,12 @@ uv run scripts/pipeline/02_plan_parts.py -i data/products/frosty-falls
 For every part without a reference, the step first crops the part from the scene by its `bbox` with a small margin to `crop.png`. It always crops again, so a `bbox` that you fixed in the `plan` review is used. Then the Codex image generation redraws the crop as one clean square view with the prompt `prompts/reference_image.md`:
 
 - Only this object, centered, on a plain white background, in a chunky printable toy style.
+- A bit of natural surface detail in shallow relief that fits the material, such as fur tufts, feathers and wood grain. The detail only changes the surface: the form, proportions and size stay the same. A smooth object, such as a ball, gets no detail.
 - No stand, pedestal, disc or ground plate, unless the object has one in the scene. The object stands on its own feet or bottom.
 - A level camera at the mid-height of the object, turned approximately 30 degrees from the front, so one image shows the depth.
 - An object that lies flat in the scene or in its description (for example a snowflake) is shown upright on its edge, turned so the image shows its thickness. Step 5 lays it flat again.
 
-For the base, the prompt `prompts/base_image.md` removes all loose parts from the landscape, so the base is empty terrain in a 4:3 landscape image. The base keeps the elevated scene angle, because a level view hides the layout. Caves, arches and tunnels stay if their walls are thick. Each image takes approximately 45 seconds. The step saves `product.json` after each part, so an interrupted run continues with the next part.
+For the base, the prompt `prompts/base_image.md` removes all loose parts from the landscape, so the base is empty terrain in a 4:3 landscape image. The base keeps the elevated scene angle, because a level view hides the layout. Caves, arches and tunnels stay if their walls are thick. The base gets surface detail too, such as rock facets and ice cracks, with the same layout. Each image takes approximately 45 seconds. The step saves `product.json` after each part, so an interrupted run continues with the next part.
 
 ```
 uv run scripts/pipeline/03_make_references.py -i data/products/frosty-falls
@@ -215,7 +232,7 @@ Then it writes one Bambu Studio project `package/<name>.3mf` with the same parts
 - Plates: the base alone on plate 1, then the other parts with all their copies (`count`), one color per plate so the printer never changes the filament during a plate. A color with many parts continues on the next plate. Shared plates keep free margins for brims and the front-left exclusion area of the bed. An object that is too large for these margins, such as the 235 mm base, goes alone on a plate and uses the full bed depth to the right of the exclusion area.
 - Filaments: one Bambu PLA Basic filament per palette color (`white`, `black`, `gray`, `brown`, `beige`, `red`, `green`, `blue` (light ice blue)); every part prints with the filament of its `color`.
 - Print settings: `templates/bambu_project_settings.json`, the full settings of Bambu Studio for a P1S 0.4 nozzle with `0.20mm Standard @BBL X1C`, tree supports, and 15 % infill. Bambu Studio fills missing settings with generic defaults instead of the printer presets, so the template has all of them.
-- Meshes: simplified with a tolerance of 0.05 mm (finer if the result is not watertight), so the file stays far below 20 MB while the STL zips keep the full detail. The copies of a part share one mesh.
+- Meshes: simplified with the finest tolerance from 0.002 mm to 0.05 mm at which the 3MF has no more than 1.8M faces in total (a finer tolerance if the result is not watertight). Thus the file stays below the Etsy limit. The STL zips keep the full detail. The copies of a part share one mesh.
 - Plate thumbnails: rendered with pyvista.
 
 If a part has no `color`, the step asks Codex for it first with the prompt `prompts/pick_colors.md` and saves it to `product.json`. With `-rd`, it picks the colors again for the parts in `-p` (all parts by default).
@@ -249,7 +266,7 @@ uv run scripts/summary.py -i data/products/frosty-falls
 
 # Project structure
 
-- `scripts/pipeline/NN_*.py`: one script per step. `scripts/run_pipeline.py`, `scripts/summary.py` and `scripts/tripo_tools.py` are not steps.
+- `scripts/pipeline/NN_*.py`: one script per step. `scripts/run_pipeline.py`, `scripts/web_app.py`, `scripts/summary.py` and `scripts/tripo_tools.py` are not steps.
 - `src/three_d_generator/`:
   - `paths.py`: the project folders (`prompts`, `templates`, `data/products`), so the scripts work from any folder.
   - `cli.py`: the common options of the step scripts.
@@ -258,8 +275,9 @@ uv run scripts/summary.py -i data/products/frosty-falls
   - `mesh/`: mesh repair, checks, and renders.
   - `packaging/`: the Bambu Studio 3MF writer.
   - `pipeline/`: the steps (`steps/`), the step order and the reviews (`runner.py`), and the summary.
+  - `web/`: the web app: the API (`app.py`), the step subprocesses and the review stops (`jobs.py`), and the page (`static/`).
 
-The dependencies go in one direction: `pipeline` uses `product`, `integrations`, `mesh` and `packaging`. These subpackages never use `pipeline`, and `mesh` and `packaging` do not use `product`.
+The dependencies go in one direction: `web` uses `pipeline` and `product`, and `pipeline` uses `product`, `integrations`, `mesh` and `packaging`. These subpackages never use `web` or `pipeline`, and `mesh` and `packaging` do not use `product`.
 
 # Tests
 
@@ -269,7 +287,8 @@ uv run tests/test_package.py
 uv run tests/test_package_3mf.py
 uv run tests/test_plan.py
 uv run tests/test_scripts.py
+uv run tests/test_web.py
 uv run tests/test_ai.py
 ```
 
-`tests/test_scripts.py` runs every script with `--help`, to find broken imports. `tests/test_ai.py` sends one live request to Codex.
+`tests/test_scripts.py` runs every script with `--help`, to find broken imports. `tests/test_web.py` runs the API with fake step commands. `tests/test_ai.py` sends one live request to Codex.

@@ -8,6 +8,7 @@ import numpy as np
 import trimesh
 
 from three_d_generator.packaging.bambu_project import BED_MM, plate_origin
+from three_d_generator.pipeline.project_3mf import SIMPLIFY_TOLERANCES_MM, __simplify
 from three_d_generator.pipeline.steps.package_product import package_product
 from three_d_generator.product.model import ZIP_LIMIT_BYTES, PartStatus
 from three_d_generator.product.store import load_product, part_dir, save_product
@@ -87,5 +88,10 @@ with tempfile.TemporaryDirectory() as temp:
     assert {metadata(objects[object_id], "name"): count for object_id, count in counters.items()} == {"Base": 1, "Tree": 30, "House": 1, "Dog": 2}
     assert all(len(filaments) == 1 for filaments in plate_filaments.values()), plate_filaments
     assert project["plates"][0] == ["base"], project["plates"]
+
+sphere = trimesh.creation.icosphere(subdivisions=6)
+assert __simplify([sphere], len(sphere.faces))[0] == SIMPLIFY_TOLERANCES_MM[0]
+tolerance, (coarse,) = __simplify([sphere], 0)
+assert tolerance == SIMPLIFY_TOLERANCES_MM[-1] and coarse.is_watertight and len(coarse.faces) < len(sphere.faces)
 
 print("test_package_3mf: OK")

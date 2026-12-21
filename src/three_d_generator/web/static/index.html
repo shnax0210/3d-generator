@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>3d-generator</title>
+<script type="importmap">
+{
+    "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+    }
+}
+</script>
+<style>
+    body { margin: 0; font: 14px system-ui, sans-serif; color: #222; display: grid; grid-template-columns: 240px 1fr; min-height: 100vh; }
+    aside { background: #f2f3f5; padding: 1rem; border-right: 1px solid #ddd; }
+    main { padding: 1rem; min-width: 0; }
+    section { margin-bottom: 1.5rem; }
+    h2 { font-size: 1.1rem; margin: 0 0 .5rem; }
+    button { cursor: pointer; }
+    #error { position: sticky; top: 0; z-index: 5; background: #c62828; color: #fff; padding: .6rem 1rem; white-space: pre-wrap; cursor: pointer; grid-column: 1 / -1; }
+    #products { list-style: none; padding: 0; margin: 0 0 1rem; }
+    #products li { padding: .3rem .5rem; cursor: pointer; border-radius: 4px; }
+    #products li:hover { background: #e2e5ea; }
+    #products li.selected { background: #2f6fde; color: #fff; }
+    #new-product { display: grid; gap: .4rem; }
+    #run-controls { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; }
+    #status { margin: .5rem 0; font-weight: 600; }
+    #status[data-state="failed"] { color: #c62828; }
+    #status[data-state="waiting"] { color: #b26a00; }
+    #status[data-state="done"] { color: #2e7d32; }
+    #log { background: #1e1e1e; color: #ddd; height: 220px; overflow: auto; padding: .5rem; margin: 0; font-size: 12px; }
+    #scene { position: relative; display: inline-block; max-width: 100%; }
+    #scene img { display: block; max-width: 100%; max-height: 70vh; }
+    .box { position: absolute; border: 2px solid #ff1744; box-sizing: border-box; }
+    .box span { position: absolute; top: 0; left: 0; background: #ff1744; color: #fff; font-size: 11px; padding: 0 3px; white-space: nowrap; }
+    #parts { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 1rem; }
+    .card { border: 1px solid #ddd; border-radius: 6px; padding: .75rem; display: grid; gap: .5rem; align-content: start; }
+    .card header { display: flex; gap: .5rem; align-items: baseline; }
+    .thumbs { display: flex; flex-wrap: wrap; gap: .3rem; }
+    .thumbs img { width: 80px; height: 80px; object-fit: contain; background: #f4f4f4; border: 1px solid #ddd; }
+    .fields { display: grid; grid-template-columns: max-content 1fr; gap: .3rem .5rem; align-items: center; }
+    .fields textarea { min-height: 4em; }
+    .bbox { display: flex; gap: .2rem; }
+    .bbox input { width: 0; flex: 1; }
+    .swatch { display: inline-block; width: 1em; height: 1em; border: 1px solid #888; vertical-align: middle; margin-left: .3rem; }
+    .msg { color: #c62828; white-space: pre-wrap; }
+    .info { margin: 0; font-size: 13px; }
+    .actions { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
+    #package img { max-width: 100%; max-height: 60vh; }
+    #summary { background: #f4f4f4; padding: .5rem; white-space: pre-wrap; }
+    #viewer { width: 90vw; height: 85vh; padding: .5rem; }
+    #viewer-canvas { height: calc(100% - 2.5rem); }
+</style>
+</head>
+<body>
+<div id="error" hidden title="Click to hide"></div>
+<aside>
+    <h2>Products</h2>
+    <ul id="products"></ul>
+    <form id="new-product">
+        <h2>New product</h2>
+        <input name="name" placeholder="name (slug)" pattern="[a-z0-9]+(-[a-z0-9]+)*" required>
+        <input name="scene" type="file" accept="image/*" required>
+        <button class="mut">Create</button>
+    </form>
+</aside>
+<main>
+    <section>
+        <h2>Run <span id="product-name"></span></h2>
+        <div id="run-controls">
+            <label>From <select id="from"></select></label>
+            <label>To <select id="to"></select></label>
+            <span id="reviews"></span>
+            <button id="start" class="mut">Start</button>
+            <button id="continue">Continue</button>
+            <button id="stop">Stop</button>
+        </div>
+        <div id="status"></div>
+        <pre id="log"></pre>
+    </section>
+    <section>
+        <h2>Scene</h2>
+        <div id="scene"></div>
+    </section>
+    <section>
+        <h2>Parts</h2>
+        <div id="parts"></div>
+    </section>
+    <section>
+        <h2>Package</h2>
+        <div id="package"></div>
+    </section>
+</main>
+<dialog id="viewer">
+    <button id="viewer-close">Close</button> <span id="viewer-title"></span>
+    <div id="viewer-canvas"></div>
+</dialog>
+<script type="module" src="/static/app.js"></script>
+</body>
+</html>
