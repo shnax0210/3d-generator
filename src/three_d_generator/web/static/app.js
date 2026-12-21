@@ -5,7 +5,7 @@ const $ = (selector) => document.querySelector(selector);
 
 let meta;
 let job;
-let selected = decodeURIComponent(location.hash.slice(1)) || null;
+let selected;
 let product = null;
 let summary = '';
 let reloadTime = Date.now();
@@ -52,11 +52,12 @@ function setJob(next) {
 }
 
 function renderJob() {
-    const parts = [job.product ?? '-', job.state];
+    const parts = job.product ? [job.product] : [];
     if (job.step) parts.push(`step: ${job.step}`);
     if (job.review) parts.push(`review: ${job.review}`);
     if (job.error) parts.push(`error: ${job.error}`);
-    $('#status').textContent = parts.join(' | ');
+    $('#details').textContent = parts.join(' · ');
+    if ($('#status').textContent !== job.state) $('#status').textContent = job.state;
     $('#status').dataset.state = job.state;
 
     const log = (job.log ?? []).join('\n');
@@ -67,8 +68,11 @@ function renderJob() {
 
     const running = job.state === 'running';
     document.querySelectorAll('.mut').forEach((el) => (el.disabled = running));
-    $('#continue').disabled = job.state !== 'waiting';
-    $('#stop').disabled = !['running', 'waiting'].includes(job.state);
+    const waiting = job.state === 'waiting';
+    $('#start').disabled = !product || running || waiting;
+    document.querySelectorAll('.redo').forEach((button) => (button.disabled = running || (waiting && selected !== job.product)));
+    $('#continue').disabled = !waiting;
+    $('#stop').disabled = !running && !waiting;
 }
 
 async function pollJob() {
@@ -87,22 +91,30 @@ async function pollLoop() {
 
 async function loadProducts() {
     const names = await api('/api/products');
-    $('#products').replaceChildren(...names.map((name) => h('li', {
+    $('#products').replaceChildren(...names.map((name) => h('li', {}, h('a', {
         textContent: name,
-        className: name === selected ? 'selected' : '',
-        onclick: () => selectProduct(name),
-    })));
+        href: '#' + encodeURIComponent(name),
+    }))));
+    await selectProduct();
 }
 
-async function selectProduct(name) {
+async function selectProduct() {
+    const links = [...document.querySelectorAll('#products a')];
+    const name = decodeURIComponent(location.hash.slice(1)) || links[0]?.textContent;
+    if (!name) return;
     selected = name;
-    location.hash = name;
-    await Promise.all([loadProducts(), loadProduct()]);
+    product = null;
+    $('#workspace').hidden = true;
+    $('#product-name').textContent = name;
+    for (const link of links) link.ariaCurrent = link.textContent === name ? 'page' : null;
+    await loadProduct();
 }
 
 async function loadProduct() {
     if (!selected) return;
+    const name = selected;
     const data = await api(productPath());
+    if (selected !== name) return;
     product = data.product;
     summary = data.summary;
     reloadTime = Date.now();
@@ -110,7 +122,9 @@ async function loadProduct() {
 }
 
 function renderProduct() {
-    $('#product-name').textContent = `- ${product.name}`;
+    $('#workspace').hidden = false;
+    $('#count').textContent = product.parts.length;
+    $('#boxes').disabled = !product.parts.some((part) => part.bbox);
     renderScene();
     $('#parts').replaceChildren(...product.parts.map(renderPart));
     renderPackage();
@@ -130,7 +144,7 @@ function renderScene() {
 }
 
 function thumbnail(url, title) {
-    return h('a', { href: url, target: '_blank' }, h('img', { src: url, title, loading: 'lazy' }));
+    return h('a', { href: url, target: '_blank' }, h('img', { src: url, alt: title, title, loading: 'lazy' }));
 }
 
 function textEditor(value, multiline = false) {
@@ -150,7 +164,11 @@ function selectEditor(options, value) {
 }
 
 function bboxEditor(bbox) {
-    const inputs = [0, 1, 2, 3].map((i) => numberEditor(bbox?.[i], '0.001'));
+    const inputs = ['Left', 'Top', 'Right', 'Bottom'].map((title, i) => {
+        const input = numberEditor(bbox?.[i], '0.001');
+        input.el.title = title;
+        return input;
+    });
     return { el: h('span', { className: 'bbox' }, inputs.map((input) => input.el)), read: () => inputs.map((input) => input.read()) };
 }
 
@@ -187,6 +205,16 @@ function renderPart(part) {
         targetSizeMm: numberEditor(part.targetSizeMm),
         color: colorEditor(part.color),
     };
+    const labels = {
+        status: 'Status', name: 'Name', description: 'Description', count: 'Count',
+        bbox: 'Bounds', targetSizeMm: 'Size (mm)', color: 'Color',
+    };
+    const fields = Object.entries(editors).map(([key, { el }]) => {
+        if (key === 'bbox') return [h('span', { textContent: labels[key] }), el];
+        const control = el.querySelector('select') ?? el;
+        control.id = part.id + '-' + key;
+        return [h('label', { textContent: labels[key], htmlFor: control.id }), el];
+    });
     const initial = Object.fromEntries(Object.entries(editors).map(([key, editor]) => [key, JSON.stringify(editor.read())]));
 
     async function save() {
@@ -213,6 +241,7 @@ function renderPart(part) {
     }
 
     const redoStep = selectEditor(meta.redoSteps, meta.redoSteps[0]);
+    redoStep.el.ariaLabel = 'Step to redo';
     async function redo() {
         const step = redoStep.read();
         if (step === 'models' && !confirm(MODELS_REDO_WARNING)) return;
@@ -229,14 +258,14 @@ function renderPart(part) {
         h('header', {}, h('b', { textContent: part.id }), h('span', { textContent: `${part.kind} x${part.count}` })),
         h('div', { className: 'thumbs' }, images.map(([title, file]) => thumbnail(partFileUrl(part, file), title))),
         partInfo(part),
-        h('div', { className: 'fields' }, Object.entries(editors).map(([key, editor]) => [h('label', { textContent: key }), editor.el])),
-        h('div', { className: 'actions' }, h('button', { className: 'mut', textContent: 'Save', onclick: save }), message),
+        h('div', { className: 'fields' }, fields),
+        h('div', { className: 'actions' }, h('button', { textContent: 'Save', className: 'mut primary', onclick: save }), message),
         h('div', { className: 'actions' },
             h('label', { textContent: 'Reference ' }, h('input', { type: 'file', accept: 'image/*', className: 'mut', onchange: uploadReference })),
         ),
         h('div', { className: 'actions' },
             redoStep.el,
-            h('button', { className: 'mut', textContent: 'Redo', onclick: redo }),
+            h('button', { className: 'redo', textContent: 'Redo', onclick: redo }),
             part.model?.stl && h('button', { textContent: 'View 3D', onclick: () => openViewer(part) }),
         ),
     );
@@ -290,15 +319,22 @@ async function openViewer(part) {
 
     const renderer = new THREE.WebGLRenderer({ antialias: true });
     renderer.setPixelRatio(devicePixelRatio);
-    renderer.setSize(container.clientWidth, container.clientHeight);
     container.replaceChildren(renderer.domElement);
 
     const controls = new OrbitControls(camera, renderer.domElement);
     const render = () => renderer.render(scene, camera);
     controls.addEventListener('change', render);
-    render();
+    const observer = new ResizeObserver(() => {
+        camera.aspect = container.clientWidth / container.clientHeight;
+        camera.zoom = Math.min(1, camera.aspect);
+        camera.updateProjectionMatrix();
+        renderer.setSize(container.clientWidth, container.clientHeight, false);
+        render();
+    });
+    observer.observe(container);
 
     $('#viewer').addEventListener('close', () => {
+        observer.disconnect();
         controls.dispose();
         geometry.dispose();
         material.dispose();
@@ -321,7 +357,8 @@ async function createProduct(event) {
     const ext = `.${file.name.split('.').pop().toLowerCase()}`;
     await api(`/api/products?name=${encodeURIComponent(name)}&ext=${encodeURIComponent(ext)}`, { method: 'POST', file });
     form.reset();
-    await selectProduct(name);
+    history.pushState(null, '', '#' + encodeURIComponent(name));
+    await loadProducts();
 }
 
 function renderRunControls() {
@@ -329,6 +366,12 @@ function renderRunControls() {
     $('#from').replaceChildren(...options());
     $('#to').replaceChildren(...options());
     $('#to').value = meta.steps.at(-1);
+    $('#from').onchange = () => {
+        const first = $('#from').selectedIndex;
+        const to = $('#to');
+        for (const option of to.options) option.disabled = option.index < first;
+        if (to.selectedIndex < first) to.selectedIndex = first;
+    };
     $('#reviews').replaceChildren(...meta.reviews.map((review) => h('label', {}, h('input', { type: 'checkbox', value: review }), ` ${review}`)));
 }
 
@@ -345,8 +388,9 @@ async function init() {
     [meta, job] = await Promise.all([api('/api/meta'), api('/api/job')]);
     renderRunControls();
     renderJob();
-    await Promise.all([loadProducts(), loadProduct()]);
+    window.addEventListener('hashchange', selectProduct);
     setTimeout(pollLoop, POLL_MS);
+    await loadProducts();
 }
 
 init();

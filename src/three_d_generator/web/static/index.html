@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>3d-generator</title>
 <script type="importmap">
 {
@@ -11,89 +12,76 @@
     }
 }
 </script>
-<style>
-    body { margin: 0; font: 14px system-ui, sans-serif; color: #222; display: grid; grid-template-columns: 240px 1fr; min-height: 100vh; }
-    aside { background: #f2f3f5; padding: 1rem; border-right: 1px solid #ddd; }
-    main { padding: 1rem; min-width: 0; }
-    section { margin-bottom: 1.5rem; }
-    h2 { font-size: 1.1rem; margin: 0 0 .5rem; }
-    button { cursor: pointer; }
-    #error { position: sticky; top: 0; z-index: 5; background: #c62828; color: #fff; padding: .6rem 1rem; white-space: pre-wrap; cursor: pointer; grid-column: 1 / -1; }
-    #products { list-style: none; padding: 0; margin: 0 0 1rem; }
-    #products li { padding: .3rem .5rem; cursor: pointer; border-radius: 4px; }
-    #products li:hover { background: #e2e5ea; }
-    #products li.selected { background: #2f6fde; color: #fff; }
-    #new-product { display: grid; gap: .4rem; }
-    #run-controls { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; }
-    #status { margin: .5rem 0; font-weight: 600; }
-    #status[data-state="failed"] { color: #c62828; }
-    #status[data-state="waiting"] { color: #b26a00; }
-    #status[data-state="done"] { color: #2e7d32; }
-    #log { background: #1e1e1e; color: #ddd; height: 220px; overflow: auto; padding: .5rem; margin: 0; font-size: 12px; }
-    #scene { position: relative; display: inline-block; max-width: 100%; }
-    #scene img { display: block; max-width: 100%; max-height: 70vh; }
-    .box { position: absolute; border: 2px solid #ff1744; box-sizing: border-box; }
-    .box span { position: absolute; top: 0; left: 0; background: #ff1744; color: #fff; font-size: 11px; padding: 0 3px; white-space: nowrap; }
-    #parts { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 1rem; }
-    .card { border: 1px solid #ddd; border-radius: 6px; padding: .75rem; display: grid; gap: .5rem; align-content: start; }
-    .card header { display: flex; gap: .5rem; align-items: baseline; }
-    .thumbs { display: flex; flex-wrap: wrap; gap: .3rem; }
-    .thumbs img { width: 80px; height: 80px; object-fit: contain; background: #f4f4f4; border: 1px solid #ddd; }
-    .fields { display: grid; grid-template-columns: max-content 1fr; gap: .3rem .5rem; align-items: center; }
-    .fields textarea { min-height: 4em; }
-    .bbox { display: flex; gap: .2rem; }
-    .bbox input { width: 0; flex: 1; }
-    .swatch { display: inline-block; width: 1em; height: 1em; border: 1px solid #888; vertical-align: middle; margin-left: .3rem; }
-    .msg { color: #c62828; white-space: pre-wrap; }
-    .info { margin: 0; font-size: 13px; }
-    .actions { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
-    #package img { max-width: 100%; max-height: 60vh; }
-    #summary { background: #f4f4f4; padding: .5rem; white-space: pre-wrap; }
-    #viewer { width: 90vw; height: 85vh; padding: .5rem; }
-    #viewer-canvas { height: calc(100% - 2.5rem); }
-</style>
+<link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-<div id="error" hidden title="Click to hide"></div>
+<button id="error" hidden title="Dismiss error" role="alert"></button>
 <aside>
+    <div class="brand">
+        <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2 29 9.5v13L16 30 3 22.5v-13Z" fill="#345dea"/><path d="m3 9.5 13 7.4 13-7.4M16 17v13M10 6l13 7.5" stroke="white" stroke-width="1.6" fill="none"/></svg>
+        3D Generator
+    </div>
     <h2>Products</h2>
     <ul id="products"></ul>
     <form id="new-product">
         <h2>New product</h2>
-        <input name="name" placeholder="name (slug)" pattern="[a-z0-9]+(-[a-z0-9]+)*" required>
-        <input name="scene" type="file" accept="image/*" required>
-        <button class="mut">Create</button>
+        <label>Product name
+            <input name="name" placeholder="my-product" pattern="[a-z0-9]+(-[a-z0-9]+)*" title="Use lowercase letters, numbers and single hyphens" required>
+        </label>
+        <label>Scene image
+            <input name="scene" type="file" accept=".jpg,.jpeg,.png,.webp" required>
+        </label>
+        <button class="mut primary">+ Create product</button>
     </form>
 </aside>
 <main>
-    <section>
-        <h2>Run <span id="product-name"></span></h2>
-        <div id="run-controls">
-            <label>From <select id="from"></select></label>
-            <label>To <select id="to"></select></label>
-            <span id="reviews"></span>
-            <button id="start" class="mut">Start</button>
-            <button id="continue">Continue</button>
-            <button id="stop">Stop</button>
+    <h1 id="product-name">Select a product or create one to begin</h1>
+    <div id="workspace" hidden>
+        <div class="overview">
+            <section class="panel preview">
+                <header>
+                    <h2>Scene</h2>
+                    <label><input id="boxes" type="checkbox"> Show boxes</label>
+                </header>
+                <div class="stage"><div id="scene"></div></div>
+            </section>
+            <section class="panel pipeline">
+                <header>
+                    <h2>Pipeline</h2>
+                    <span id="status" role="status"></span>
+                </header>
+                <div id="details"></div>
+                <div class="range">
+                    <label>From <select id="from"></select></label>
+                    <label>To <select id="to"></select></label>
+                </div>
+                <fieldset>
+                    <legend>Pause for review after</legend>
+                    <div id="reviews"></div>
+                </fieldset>
+                <div class="actions">
+                    <button id="start" class="primary" disabled><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M3 2v12L14 8Z"/></svg>Start</button>
+                    <button id="continue" disabled>Continue</button>
+                    <button id="stop" disabled>Stop</button>
+                </div>
+                <div class="terminal">
+                    <strong>Run log</strong>
+                    <pre id="log" tabindex="0" aria-label="Run log"></pre>
+                </div>
+            </section>
         </div>
-        <div id="status"></div>
-        <pre id="log"></pre>
-    </section>
-    <section>
-        <h2>Scene</h2>
-        <div id="scene"></div>
-    </section>
-    <section>
-        <h2>Parts</h2>
-        <div id="parts"></div>
-    </section>
-    <section>
-        <h2>Package</h2>
-        <div id="package"></div>
-    </section>
+        <section>
+            <h2>Parts <span id="count"></span></h2>
+            <div id="parts"></div>
+        </section>
+        <section>
+            <h2>Package</h2>
+            <div id="package" class="panel"></div>
+        </section>
+    </div>
 </main>
-<dialog id="viewer">
-    <button id="viewer-close">Close</button> <span id="viewer-title"></span>
+<dialog id="viewer" aria-labelledby="viewer-title">
+    <header><strong id="viewer-title"></strong><button id="viewer-close">Close</button></header>
     <div id="viewer-canvas"></div>
 </dialog>
 <script type="module" src="/static/app.js"></script>
