@@ -15,7 +15,7 @@ from three_d_generator.product.store import load_product, part_dir, save_product
 CORE = "{http://schemas.microsoft.com/3dmanufacturing/core/2015/02}"
 PRODUCTION = "{http://schemas.microsoft.com/3dmanufacturing/production/2015/06}"
 PARTS = [
-    ("base", "base", 1, "white", (200, 170, 10)),
+    ("base", "base", 1, "white", (235, 233, 10)),
     ("tree", "accessory", 30, "green", (30, 30, 40)),
     ("house", "accessory", 1, "red", (40, 35, 45)),
     ("dog", "figure", 2, "gray", (40, 20, 30)),

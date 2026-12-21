@@ -9,11 +9,13 @@ import trimesh
 MIN_BODY_AREA_SHARE = 0.01
 # ponytail: fixed cut height; a model that touches the ground at one small point may need a higher cut.
 BOTTOM_CUT_SHARE = 0.02
+# ponytail: shape-only guess; a thin upright part such as a sign is laid flat too. Upgrade: a per-part "lay flat" flag from the planner.
+LAY_FLAT_SHARE = 0.35
 Y_UP_TO_Z_UP = trimesh.transformations.rotation_matrix(np.pi / 2, [1, 0, 0])
 
 
 def prepare(raw_path: Path, max_faces: int, target_size_mm: float) -> trimesh.Trimesh:
-    mesh = repair(load_z_up(raw_path))
+    mesh = lay_flat(repair(load_z_up(raw_path)))
     mesh = cut_flat_bottom(mesh, BOTTOM_CUT_SHARE)
     mesh = decimate(mesh, max_faces)
     return place(mesh, target_size_mm)
@@ -39,6 +41,15 @@ def repair(mesh: trimesh.Trimesh) -> trimesh.Trimesh:
 
     bodies = [__to_manifold(body) for body in mesh.split(only_watertight=False)]
     return __to_trimesh(manifold3d.Manifold.batch_boolean(bodies, manifold3d.OpType.Add))
+
+
+def lay_flat(mesh: trimesh.Trimesh) -> trimesh.Trimesh:
+    thinnest = int(np.argmin(mesh.extents))
+    if thinnest == 2 or mesh.extents[thinnest] >= LAY_FLAT_SHARE * mesh.extents.max():
+        return mesh
+    mesh = mesh.copy()
+    mesh.apply_transform(trimesh.transformations.rotation_matrix(np.pi / 2, np.eye(3)[1 - thinnest]))
+    return mesh
 
 
 def cut_flat_bottom(mesh: trimesh.Trimesh, share: float) -> trimesh.Trimesh:

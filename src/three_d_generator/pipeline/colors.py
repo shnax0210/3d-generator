@@ -12,7 +12,7 @@ PALETTE = {
     "beige": "#F7E6DE",
     "red": "#C12E1F",
     "green": "#00AE42",
-    "blue": "#0A2989",
+    "blue": "#A8C6EE",
 }
 
 

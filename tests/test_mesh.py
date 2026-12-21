@@ -5,7 +5,7 @@ import numpy as np
 import trimesh
 
 from three_d_generator.mesh.check import check_mesh
-from three_d_generator.mesh.prep import cut_flat_bottom, decimate, load_z_up, prepare, repair
+from three_d_generator.mesh.prep import cut_flat_bottom, decimate, lay_flat, load_z_up, prepare, repair
 from three_d_generator.product.model import FACE_BUDGETS, PartKind
 
 
@@ -64,6 +64,24 @@ def test_prepare_places_scaled_model_on_floor() -> None:
     assert np.allclose(mesh.bounds[:, :2].sum(axis=0), 0)
 
 
+def test_lay_flat_turns_upright_plate_flat() -> None:
+    assert np.isclose(lay_flat(trimesh.creation.box((20, 3, 17))).extents[2], 3)
+    assert np.isclose(lay_flat(trimesh.creation.box((3, 20, 17))).extents[2], 3)
+
+
+def test_lay_flat_keeps_standing_figure() -> None:
+    assert np.allclose(lay_flat(trimesh.creation.box((20, 12, 17))).extents, [20, 12, 17])
+
+
+def test_small_sphere_passes_check_after_prepare() -> None:
+    with tempfile.TemporaryDirectory() as folder:
+        path = Path(folder) / "raw.glb"
+        trimesh.creation.icosphere(subdivisions=5).export(path)
+        check = check_mesh(prepare(path, FACE_BUDGETS[PartKind.ACCESSORY], 10), "accessory")
+    assert check["passed"], check["failures"]
+    assert check["contactAreaMm2"] < 20
+
+
 def test_thin_plate_fails_wall_check() -> None:
     check = check_mesh(trimesh.creation.box((30, 30, 0.5)), "accessory")
     assert check["minWallP5Mm"] < 1.2
@@ -93,6 +111,9 @@ for test in [
     test_decimate_reduces_and_stays_watertight,
     test_load_z_up_turns_gltf_front_to_minus_y,
     test_prepare_places_scaled_model_on_floor,
+    test_lay_flat_turns_upright_plate_flat,
+    test_lay_flat_keeps_standing_figure,
+    test_small_sphere_passes_check_after_prepare,
     test_thin_plate_fails_wall_check,
     test_cube_passes_check,
     test_two_cubes_fail_body_count,

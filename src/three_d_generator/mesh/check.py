@@ -3,6 +3,7 @@ import trimesh
 
 MIN_WALL_MM = 1.2
 MIN_CONTACT_MM2 = 20.0
+MIN_CONTACT_FOOTPRINT_SHARE = 0.02
 MAX_BODIES = 1
 WALL_SAMPLES = 20_000
 WALL_PERCENTILE = 5
@@ -28,12 +29,12 @@ def __bottom_mask(mesh: trimesh.Trimesh) -> np.ndarray:
     return at_min_z & (mesh.face_normals[:, 2] < BOTTOM_NORMAL_Z)
 
 
-def __failures(check: dict) -> list[str]:
+def __failures(check: dict, min_contact_mm2: float) -> list[str]:
     rules = [
         (check["watertight"], "mesh is not watertight"),
         (check["bodies"] == MAX_BODIES, f"{check['bodies']} bodies, expected {MAX_BODIES}"),
         (check["minWallP5Mm"] >= MIN_WALL_MM, f"walls too thin: p5 {check['minWallP5Mm']} mm < {MIN_WALL_MM} mm"),
-        (check["contactAreaMm2"] >= MIN_CONTACT_MM2, f"cannot stand: contact {check['contactAreaMm2']} mm2 < {MIN_CONTACT_MM2} mm2"),
+        (check["contactAreaMm2"] >= min_contact_mm2, f"cannot stand: contact {check['contactAreaMm2']} mm2 < {min_contact_mm2:.1f} mm2"),
     ]
     return [reason for ok, reason in rules if not ok]
 
@@ -53,5 +54,5 @@ def check_mesh(mesh: trimesh.Trimesh, kind: str) -> dict:
         "faces": len(mesh.faces),
         "fileSizeMb": round((STL_HEADER_BYTES + STL_FACE_BYTES * len(mesh.faces)) / 1e6, 1),
     }
-    failures = __failures(check)
+    failures = __failures(check, min(MIN_CONTACT_MM2, MIN_CONTACT_FOOTPRINT_SHARE * mesh.extents[0] * mesh.extents[1]))
     return check | {"passed": not failures, "failures": failures}

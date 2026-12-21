@@ -2,12 +2,22 @@ import json
 from pathlib import Path
 
 from three_d_generator.integrations.ai import default_ai, read_prompt
+from three_d_generator.packaging.bambu_project import BED_MM
 from three_d_generator.pipeline.colors import pick_colors
 from three_d_generator.product.model import SLUG, PartKind, PartStatus
 from three_d_generator.product.store import load_product, save_product
 
 MAX_PARTS = 14
-FIELD_TYPES = {"id": str, "name": str, "description": str, "kind": str, "count": int, "bbox": list, "targetSizeMm": int | float}
+BASE_SIZE_MM = int(BED_MM * 0.92)
+MIN_PART_MM = 10
+MAX_PART_MM = 60
+FIELD_TYPES = {"id": str, "name": str, "description": str, "kind": str, "count": int, "bbox": list, "relativeSize": int | float}
+
+
+def __target_size_mm(part: dict) -> int:
+    if part["kind"] == PartKind.BASE:
+        return BASE_SIZE_MM
+    return min(max(round(BASE_SIZE_MM * part["relativeSize"]), MIN_PART_MM), MAX_PART_MM)
 
 
 def __is_bbox(bbox: list) -> bool:
@@ -23,7 +33,7 @@ def __part_errors(part: dict) -> list[str]:
         f"kind is not in {[str(kind) for kind in PartKind]}": part["kind"] in PartKind,
         "count is less than 1": part["count"] >= 1,
         "bbox is not [x0, y0, x1, y1] in [0, 1] with x0 < x1 and y0 < y1": __is_bbox(part["bbox"]),
-        "targetSizeMm is not positive": part["targetSizeMm"] > 0,
+        "relativeSize is not in (0, 1]": 0 < part["relativeSize"] <= 1,
     }
     return [message for message, ok in checks.items() if not ok]
 
@@ -55,7 +65,7 @@ def plan_parts(product_dir: Path, part_ids: list[str] | None, redo: bool) -> Non
     if errors:
         raise ValueError("Invalid parts plan:\n" + "\n".join(errors) + "\n" + json.dumps(answer, indent=4))
 
-    product["parts"] = [{**part, "status": PartStatus.UNSET} for part in answer["parts"]]
+    product["parts"] = [{**part, "targetSizeMm": __target_size_mm(part), "status": PartStatus.UNSET} for part in answer["parts"]]
     pick_colors(product_dir, product, product["parts"])
     save_product(product_dir, product)
     for part in product["parts"]:

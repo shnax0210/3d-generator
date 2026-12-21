@@ -13,6 +13,8 @@ BED_MM = 256.0
 # The front-left corner of Bambu beds (18 x 28 mm) is an exclusion area, so the front margin is larger.
 USABLE_MIN_MM = (8.0, 32.0)
 USABLE_MAX_MM = (248.0, 248.0)
+# An object alone on a plate, such as a large base, uses the full bed depth to the right of the exclusion area.
+SOLO_MIN_MM = (18.0, 0.0)
 # Auto brims (5 mm on each side) and tree supports reach past the footprint; a smaller gap makes Bambu Studio report path conflicts.
 SPACING_MM = 15.0
 # Bambu Studio lays out plates in a grid with a gap of 1/5 of the bed size and finds the plate of an object by its position.
@@ -52,11 +54,10 @@ class Placement(NamedTuple):
 # ponytail: shelf packing in rows sorted by depth, without rotation, so mixed sizes leave gaps; upgrade to a max-rects packer or Bambu's arrange if parts need fewer plates.
 def pack_plates(items: list[tuple[int, float, float]]) -> list[list[Placement]]:
     width_limit, depth_limit = (high - low for low, high in zip(USABLE_MIN_MM, USABLE_MAX_MM))
+    shared = [item for item in items if item[1] <= width_limit and item[2] <= depth_limit]
     plates: list[list[Placement]] = []
     x = y = row_depth = 0.0
-    for index, width, depth in sorted(items, key=lambda item: item[2], reverse=True):
-        if width > width_limit or depth > depth_limit:
-            raise ValueError(f"Object {index} ({width:.0f} x {depth:.0f} mm) does not fit on the plate ({width_limit:.0f} x {depth_limit:.0f} mm)")
+    for index, width, depth in sorted(shared, key=lambda item: item[2], reverse=True):
         if plates and x + width > width_limit:
             x, y, row_depth = 0.0, y + row_depth + SPACING_MM, 0.0
         if not plates or y + depth > depth_limit:
@@ -65,7 +66,15 @@ def pack_plates(items: list[tuple[int, float, float]]) -> list[list[Placement]]:
         plates[-1].append(Placement(index, x + width / 2, y + depth / 2))
         x += width + SPACING_MM
         row_depth = max(row_depth, depth)
-    return [__centered(plate, items) for plate in plates]
+    return [__solo(item) for item in items if item not in shared] + [__centered(plate, items) for plate in plates]
+
+
+def __solo(item: tuple[int, float, float]) -> list[Placement]:
+    index, width, depth = item
+    width_limit, depth_limit = BED_MM - SOLO_MIN_MM[0], BED_MM - SOLO_MIN_MM[1]
+    if width > width_limit or depth > depth_limit:
+        raise ValueError(f"Object {index} ({width:.0f} x {depth:.0f} mm) does not fit on the plate ({width_limit:.0f} x {depth_limit:.0f} mm)")
+    return [Placement(index, (SOLO_MIN_MM[0] + BED_MM) / 2, (SOLO_MIN_MM[1] + BED_MM) / 2)]
 
 
 def __centered(plate: list[Placement], items: list[tuple[int, float, float]]) -> list[Placement]:
